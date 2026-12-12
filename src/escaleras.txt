@@ -1,0 +1,892 @@
+# S inicia un caso. Cada reto añade código y pide deducir una observación nueva.
+@ ~~ 1.1
+S ~~ Lectura de un contador ~~ raw = " 003 "↵clean = raw.strip()
+P ~~ n = int(clean) ~~ (n, type(n).__name__) ~~ int admite ceros a la izquierda; el valor es un entero decimal.
+P ~~ m = float(clean) ~~ (m, n == m, type(m).__name__) ~~ Los valores numéricos comparan igual aunque sus tipos difieran.
+T ~~ count = n + True ~~ (count, type(count).__name__) ~~ True participa como 1 en la suma.
+F ~~ mark = "0" ~~ print((bool(mark), ___(mark))) => int ~~ El texto "0" es verdadero como cadena no vacía, pero su conversión numérica es cero.
+T ~~ value = bool("") + bool(mark) + m ~~ (value, type(value).__name__) ~~ La cadena vacía aporta cero, la no vacía aporta uno y la suma conserva el tipo float.
+S ~~ Proporciones en una hoja de muestras ~~ total_txt, gc_txt = "08", "3"↵total = int(total_txt)↵gc = int(gc_txt)
+P ~~ ratio = gc / total ~~ (ratio, type(ratio).__name__) ~~ / produce un float aun cuando los dos operandos son enteros.
+T ~~ shown = f"{ratio:.1%}" ~~ (shown, ratio < 0.4) ~~ El formato porcentual multiplica por cien para mostrar el resultado, sin alterar ratio.
+P ~~ exact = int("11", 2) ~~ (exact == gc, float(exact) is gc) ~~ 11 en binario vale 3; la identidad no confunde un float con un int.
+T ~~ padded = str(total).zfill(3) ~~ (padded, int(padded) == total, padded == total_txt) ~~ La representación cambia de longitud; al convertirla se recupera el mismo número.
+T ~~ empty, missing = "", None↵alias = str(missing) ~~ (bool(empty), bool(alias), alias == missing, missing is None) ~~ La cadena "None" es no vacía y difiere del objeto None.
+S ~~ Registros mixtos y cero real ~~ raw = ["04", "", " 0 ", None, True, 2.5]↵def convert(x):↵    if x is None: return None↵    if type(x) is str: return int(x) if x.strip() else None↵    if type(x) is bool: return None↵    return x
+P ~~ values = [convert(x) for x in raw] ~~ values ~~ Solo el texto no vacío se convierte; True se excluye por tipo exacto.
+T ~~ present = [v for v in values if v is not None] ~~ present ~~ Una comprobación explícita de None conserva el cero.
+T ~~ truthy = [v for v in present if v] ~~ (len(present), len(truthy), sum(present)) ~~ El filtro por verdad descarta cero aunque sea una medida válida.
+T ~~ normalized = {str(type(v).__name__): v for v in present} ~~ normalized ~~ El último entero sobrescribe al anterior en la clave int; float usa otra clave.
+T ~~ mean = sum(present) / len(present)↵bad_mean = sum(truthy) / len(truthy) ~~ (round(mean, 2), round(bad_mean, 2)) ~~ El numerador se conserva y el denominador cambia; no filtrar ceros sesga la media.
+F ~~ report = [v for v in values if type(v) is int] ~~ print((report, isinstance(True, ___))) => int ~~ bool hereda de int. Comparar el tipo exacto distingue ambos.
+S ~~ Auditoría de conversiones en un lote ~~ from decimal import Decimal↵raw = [" 02 ", "", False, "0.10", None, " 0 ", "0.20"]↵def parse(x):↵    if x is None or type(x) is bool: return None↵    text = str(x).strip()↵    if not text: return None↵    return Decimal(text) if "." in text else int(text)
+T ~~ rows = [(i, parse(x)) for i, x in enumerate(raw)] ~~ [(i, type(v).__name__) for i, v in rows] ~~ El punto decide Decimal, y los tres tipos de ausencia se convierten en None.
+T ~~ clean = [(i, v) for i, v in rows if v is not None] ~~ [(i, str(v)) for i, v in clean] ~~ Los índices se preservan y Decimal mantiene los ceros significativos de su representación.
+T ~~ zero = [i for i, v in clean if not v]↵numeric = sum(v for _, v in clean) ~~ (zero, str(numeric), type(numeric).__name__) ~~ Cero es un dato y Decimal absorbe la suma con enteros sin redondeo binario.
+T ~~ flags = [type(v) is int for _, v in clean]↵typed = dict(zip(flags, (float(v) for _, v in clean))) ~~ (sorted(typed.items()), len(clean)) ~~ La clave booleana agrupa por tipo; prevalece el último valor de cada tipo.
+T ~~ weighted = sum(v * (i + 1) for i, v in clean)↵exact = [(i, Decimal(v).quantize(Decimal("0.1"))) for i, v in clean if v] ~~ (str(weighted), [str(v) for _, v in exact]) ~~ Los pesos se basan en índices originales; el resultado se conserva como Decimal y el filtro elimina solo el cero.
+T ~~ summary = {k: (len(group), str(sum(group))) for k in (int, Decimal)↵           if (group := [v for _, v in clean if type(v) is k])}↵by_name = sorted((k.__name__, n, total) for k, (n, total) in summary.items()) ~~ (by_name, str(numeric - sum(Decimal(t) for _, _, t in by_name)), zero) ~~ Agrupa por tipo exacto, recompone los subtotales como decimales y comprueba su diferencia con el total original.
+@ ~~ 1.2
+S ~~ Grupos completos y restos ~~ n = 23↵width = 4
+P ~~ q = n // width ~~ q ~~ El cociente entero cuenta grupos completos, redondeando hacia abajo.
+T ~~ r = n % width ~~ (q, r, q * width + r) ~~ Cociente y resto recomponen el entero.
+P ~~ padded = (n + width - 1) // width ~~ (padded, padded - q) ~~ Se añade un grupo cuando queda un resto positivo.
+T ~~ back, tail = divmod(-n, width) ~~ (back, tail, back * width + tail) ~~ Con divisor positivo, el resto es no negativo incluso cuando el dividendo es negativo.
+T ~~ signed = -(n // width) ~~ (back == signed, -n % width == -(n % width)) ~~ El redondeo hacia menos infinito y el convenio del resto hacen falsas ambas igualdades.
+S ~~ Umbrales de control de calidad ~~ counts = [0, 3, 5, 6, 9]↵cutoff = 5↵limit = 8
+P ~~ fit = [n for n in counts if cutoff <= n < limit] ~~ fit ~~ La comparación encadenada incluye el extremo inferior y excluye el superior.
+T ~~ buffered = [n for n in counts if n == 0 or cutoff <= n < limit] ~~ buffered ~~ or conserva el cero y los valores que pasan los dos umbrales.
+P ~~ ratios = [n and 12 / n for n in counts[:3]] ~~ ratios ~~ and devuelve un operando; con cero ni siquiera evalúa la división.
+T ~~ weight = sum(n % 2 == 1 for n in buffered) ~~ (weight, weight ** 2 + len(buffered)) ~~ True suma uno. La potencia se calcula antes de sumar.
+T ~~ refined = [n for n in counts if not (n < cutoff or n >= limit) and n % 2 == weight % 2] ~~ (refined, refined == fit) ~~ Negar el rango exterior conserva el intervalo, y la paridad elimina un valor.
+S ~~ Ventanas alrededor del origen ~~ start, stop, width = -7, 9, 4↵xs = list(range(start, stop, 3))↵pairs = [(i, divmod(i, width)) for i in xs]
+P ~~ bins = [q for _, (q, _) in pairs] ~~ bins ~~ Los negativos se asignan con suelo, no con truncamiento hacia cero.
+T ~~ last = [i for i, (_, r) in pairs if r == width - 1] ~~ last ~~ El borde derecho usa resto width−1 para posiciones de ambos signos.
+T ~~ right = [(i, q + bool(r)) for i, (q, r) in pairs] ~~ right[-3:] ~~ Añadir uno al cociente cuando existe resto calcula el techo.
+T ~~ invariant = all(i == q * width + r and 0 <= r < width for i, (q, r) in pairs) ~~ (invariant, len(set(bins))) ~~ Cada entero se reconstruye y varios índices comparten un mismo cubo.
+T ~~ distances = [(i, (width - r) % width) for i, (_, r) in pairs] ~~ distances ~~ El módulo exterior evita saltar un cubo entero si el resto ya es cero.
+T ~~ centered = [(i, ((i + width // 2) % width) - width // 2) for i in xs] ~~ (sum(d for _, d in centered), sum(d for _, d in distances)) ~~ La primera fórmula representa los desplazamientos alrededor de cero, la segunda solo hacia delante.
+S ~~ Prioridad de ventanas y división protegida ~~ rows = [(-5, 0), (-1, 3), (0, 0), (3, 4), (5, 2), (8, 3)]↵w = 4↵def screen(pos, depth):↵    bucket, remainder = divmod(pos, w)↵    usable = depth > 0 and 1 <= (abs(pos) + remainder) / depth < 4↵    return bucket, remainder, usable↵info = [(pos, depth, *screen(pos, depth)) for pos, depth in rows]
+T ~~ valid = [pos for pos, _, _, _, ok in info if ok] ~~ valid ~~ Sigue las comparaciones de izquierda a derecha; profundidad cero evita evaluar la división.
+T ~~ edge = [(pos, b) for pos, _, b, r, ok in info if (r == 0) != bool(ok)] ~~ edge ~~ != entre booleanos conserva exactamente uno de los dos indicadores.
+T ~~ keyed = sorted(info, key=lambda x: (not x[4], -x[2], x[3])) ~~ [row[0] for row in keyed] ~~ Se ordena primero por validez, luego cubo descendente y resto ascendente.
+T ~~ shifts = [((r - depth) % w) for _, depth, _, r, ok in keyed if ok] ~~ (shifts, sum(shifts) // (len(shifts) or 1)) ~~ El módulo da desplazamientos positivos y // redondea el promedio de los válidos.
+T ~~ score = [(pos, (b ** 2 + r) % 5) for pos, _, b, r, ok in keyed if ok or b < 0] ~~ score ~~ La selección conserva también cubos negativos aun si se rechazan por profundidad.
+T ~~ pivots = [p for p, k in score if 1 <= k <= 3 and (p % w == 0 or p < 0)]↵balance = sum((p // w) * (k - 2) for p, k in score if p in pivots) ~~ (pivots, balance, bool(pivots) and balance % 3 == 0) ~~ Se cruzan filtros de prioridad, cubo y resto antes de ponderar; el último booleano combina existencia y divisibilidad.
+@ ~~ 1.3
+S ~~ Lectura de un identificador ~~ label = "  planta_07 | control  "↵clean = label.strip()
+P ~~ left, right = clean.split("|") ~~ (left.strip(), right.strip()) ~~ split conserva espacios de los campos; strip limpia sus bordes.
+T ~~ stem, number = left.strip().rsplit("_", 1) ~~ (stem, number[-1]) ~~ rsplit separa desde la derecha y el índice negativo toma el último símbolo.
+P ~~ positions = stem[1::2] ~~ positions ~~ El recorrido arranca en el índice 1 y avanza de dos en dos hasta el final.
+T ~~ tag = "-".join((stem[:3].upper(), number[::-1])) ~~ tag ~~ Se combinan el prefijo en mayúsculas y el número como texto invertido.
+T ~~ fields = (tag.find("0"), tag.rfind("0"), tag.replace("-", "", 1)[-3:]) ~~ fields ~~ Ambos índices localizan el único cero y el recorte final se aplica después del reemplazo.
+S ~~ Coordenadas frente a cortes ~~ s = "TACGGTAGCT"↵left, right = 2, 8
+P ~~ inward = s[left:right] ~~ inward ~~ Incluye el inicio y excluye el índice right.
+T ~~ mirrored = s[-right:-left] ~~ (mirrored, inward == mirrored) ~~ Los límites negativos se traducen con la longitud total.
+P ~~ down = s[right:left:-2] ~~ down ~~ Con paso negativo se empieza en right y se excluye left.
+T ~~ bracket = s[right:None:-2] ~~ (bracket, bracket[len(down):]) ~~ Omitir el final con paso negativo permite alcanzar el índice cero.
+T ~~ start, end, step = slice(-2, -10, -3).indices(len(s))↵values = "".join(s[i] for i in range(start, end, step)) ~~ ((start, end, step), values) ~~ indices transforma el corte en coordenadas que range puede recorrer.
+S ~~ Normalización con delimitadores y escapes ~~ raw = " \n>m2 | zona:A|N \n"↵key, sep, desc = raw.strip().partition("|")↵tag = key.strip().removeprefix(">")↵body = desc.strip()
+P ~~ items = body.split("|", 1) ~~ (tag, items) ~~ Separar en la primera barra conserva lo que sigue dentro de la descripción.
+T ~~ field = items[0].partition(":") ~~ (field[-1], items[-1]) ~~ partition conserva una tupla fija de tres tramos.
+T ~~ merged = (field[-1] + items[-1]).replace("N", "") ~~ (body.count("|"), merged) ~~ El reemplazo elimina solo N del nuevo texto, sin modificar body.
+T ~~ idx = body.find("N")↵tail = body[idx - 2:idx + 1] ~~ (idx, tail, tail[::-1]) ~~ La búsqueda da una posición base cero que se usa para extraer y dar la vuelta al contexto.
+T ~~ edit = body[:idx] + "AC" + body[idx + 1:] ~~ (edit.split("|")[-1], len(edit) - len(body)) ~~ Se reemplaza un carácter por dos, por lo que aumenta la longitud.
+T ~~ pieces = [word.partition(":")[-1] for word in edit.split("|")] ~~ ("/".join(pieces[::-1]), tag + edit[-3::-3]) ~~ partition devuelve cola vacía cuando no encuentra el separador; el último corte avanza al revés de tres en tres.
+S ~~ Reconstrucción de un informe de secuencia ~~ raw = "  >M04|centro:AGC|borde:ta-n  "↵header, *chunks = raw.strip().split("|")↵parts = dict(x.split(":", 1) for x in chunks)↵seq = "".join(parts.values()).upper().replace("-", "")↵signal = "A" + seq + "T"↵left = signal.find("AG")↵right = signal.rfind("TA")
+T ~~ window = signal[left:right + 2] ~~ (header[1:].lower(), seq, window) ~~ Reconstruye la secuencia en orden de campo y usa posiciones de la cadena extendida.
+T ~~ backwards = signal[slice(right + 1, left - 1, -2)] ~~ (backwards, backwards.lower().count("a")) ~~ El paso negativo recorre posiciones alternas y lower permite contar la a sin distinguir la caja.
+T ~~ mask = str.maketrans({"N":"?", "A":"a", "T":"t"})↵edited = signal.translate(mask) ~~ (edited, edited.index("?") - edited.index("a")) ~~ translate sustituye cada símbolo a la vez; las posiciones siguen siendo comparables.
+T ~~ checkpoints = [edited[i:i + 3] for i in range(len(edited) - 2) if edited[i] in "at"] ~~ checkpoints ~~ Solo las ventanas completas que empiezan en a o t minúsculas pasan el filtro.
+T ~~ code = ":".join(win[0] + win[-1] for win in checkpoints[1::-1]) ~~ (code, code.removeprefix("a:").rpartition(":")[-1]) ~~ El corte empieza en la segunda ventana, retrocede y forma pares de extremos antes de partir el texto.
+T ~~ traced = [(i, edited[i:i+2]) for i in range(len(edited) - 1)↵          if edited[i:i+2].upper().isalpha() and edited[i:i+2] != edited[i:i+2][::-1]]↵mark = "".join(pair[-1] for _, pair in traced[-2::-2]) ~~ (mark, sum(i for i, _ in traced), mark.casefold().find("a")) ~~ Filtra saltos entre símbolos, conserva las posiciones originales y recorre las coincidencias en orden alterno inverso.
+@ ~~ 2.1
+S ~~ Estado local de una función ~~ n = 6↵def f(n):↵    return n + 2
+P ~~ first = f(n) ~~ (first, n) ~~ El parámetro n es local; la asignación exterior conserva seis.
+T ~~ alias = f↵second = alias(first) ~~ (first, second, n) ~~ alias es una referencia al objeto función original.
+P ~~ f = lambda n: n - 1 ~~ (f(n), alias(n)) ~~ Reasignar un nombre no modifica otra referencia a la función anterior.
+T ~~ delta = alias(f(n)) - f(alias(n)) ~~ delta ~~ Las dos composiciones resultan iguales para estos desplazamientos constantes.
+T ~~ joined = (f, alias, f)↵out = [fn(n) for fn in joined] ~~ out ~~ Cada posición puede guardar un objeto invocable diferente.
+S ~~ Impresión y valores transferidos ~~ def emit(n):↵    return [n + 2, n - 1]↵def modify(values):↵    values[0] += 3↵    return values[0]
+P ~~ a = emit(5) ~~ a ~~ Cada llamada crea y devuelve una lista nueva.
+T ~~ b = a↵x = modify(b) ~~ (a, x) ~~ La mutación por b se observa en a porque ambas referencias apuntan a la misma lista.
+P ~~ y = modify(emit(5)) ~~ (y, a[0]) ~~ Modificar una lista recién creada no cambia la lista a.
+T ~~ def pair(items):↵    return items, items[:]↵shared, copy = pair(a) ~~ (shared is a, copy is a) ~~ El acceso directo conserva identidad y el corte total copia la lista exterior.
+T ~~ z = modify(copy)↵w = modify(shared) ~~ (z, w, a, copy) ~~ Las dos listas avanzan por separado después de la copia.
+S ~~ Cierres en un informe ~~ offset = 1↵def factory(base):↵    def apply(n):↵        return base + n + offset↵    return apply↵a = factory(2)↵b = factory(4)
+P ~~ r1 = [a(1), b(1)] ~~ r1 ~~ Los cierres recuerdan valores distintos de base y comparten el offset global.
+T ~~ offset += 3↵r2 = [a(1), b(1)] ~~ (r1, r2) ~~ El nombre global se consulta al llamar, no al crear las funciones.
+T ~~ c = a↵a = factory(0) ~~ [fn(1) for fn in (a, b, c)] ~~ c retiene el cierre anterior aun si a recibe otro.
+T ~~ def twice(f, value):↵    return f(f(value))↵r3 = twice(c, 1) ~~ r3 ~~ Cada llamada aplica nuevamente base y el offset actualizado.
+T ~~ frozen = lambda n, k=offset: n + k↵offset = 0 ~~ (frozen(5), c(5), r3) ~~ El parámetro por defecto captura el valor que existía al definir la lambda.
+T ~~ table = {fn.__name__: twice(fn, 0) for fn in (b, c, frozen)} ~~ (table, sum(table.values())) ~~ b y c comparten nombre apply, así que la segunda escritura prevalece.
+S ~~ Valores enlazados, mutación y cierres ~~ def make(offset):↵    log = []↵    def apply(x):↵        log.append(x + offset)↵        return log[-1], len(log)↵    return apply, log↵f, a = make(2)↵g, b = make(-1)↵saved = f
+T ~~ first = (f(3), g(3), f(0)) ~~ (first, a[:], b[:]) ~~ Cada fábrica tiene su cierre propio y las llamadas a f comparten su historial.
+T ~~ f = g↵second = f(saved(5)[0]) ~~ (second, a, b) ~~ saved sigue apuntando a la primera función. El resultado interior alimenta al otro cierre.
+T ~~ copies = (a[:], b[:])↵a[:] = [99]↵observed = saved(1) ~~ (observed, copies[0], a) ~~ El corte asignado cambia el objeto que ya conoce el cierre; las copias anteriores permanecen separadas.
+T ~~ actions = [lambda x: fn(x) for fn in (saved, g)]↵late = [call(0) for call in actions] ~~ (late, len(a), len(b)) ~~ Las dos lambdas consultan al final la misma variable fn, que quedó enlazada a g.
+T ~~ fixed = [lambda x, fn=fn: fn(x) for fn in (saved, g)]↵calls = [call(i) for i, call in enumerate(fixed, 1)] ~~ (calls, a[-2:], b[-2:]) ~~ El valor por defecto fija cada función en el momento de crear su lambda.
+T ~~ def recurse(fn, n):↵    if n == 0: return 0↵    value, k = fn(recurse(fn, n - 1))↵    return value - k↵checksum = recurse(saved, 3) ~~ (checksum, a[-3:], len(b), f is g) ~~ La recursión se desenrolla desde cero y cada retorno pasa un valor calculado con el registro actualizado del cierre.
+@ ~~ 2.2
+S ~~ Opciones de lectura ~~ def sample(seq, start=0, stop=3):↵    "Recorta una muestra."↵    return seq[start:stop]↵s = "AGCTTA"
+P ~~ base = sample(s) ~~ base ~~ Se usan los dos límites por defecto.
+T ~~ partial = sample(s, stop=4) ~~ (base, partial) ~~ El argumento nombrado solo sustituye stop.
+P ~~ reverse_args = sample(stop=5, seq=s, start=2) ~~ reverse_args ~~ El nombre decide el destino de cada argumento, aunque cambie el orden.
+T ~~ declared = sample.__doc__.split()[0] ~~ (declared, sample.__defaults__) ~~ La primera cadena del cuerpo se guarda como documentación y los valores por defecto forman una tupla.
+T ~~ args = (s, 1)↵config = {"stop": 4} ~~ (sample(*args, **config), sample(s, 1, 4)) ~~ * distribuye argumentos posicionales y ** distribuye los de palabra clave.
+S ~~ Argumentos restringidos ~~ def calc(n, /, factor=2, *, offset=1):↵    return n * factor + offset↵values = [2, 5]
+P ~~ a = calc(values[0]) ~~ a ~~ El primer argumento es posicional y se aplican los dos valores por defecto.
+T ~~ b = calc(values[1], 3, offset=-2) ~~ (a, b) ~~ factor es posicional o nombrado, offset se pasa por nombre.
+P ~~ table = {n:calc(n, factor=0, offset=n) for n in values} ~~ table ~~ Cero explícito sustituye al valor por defecto.
+T ~~ kw = {"offset": 4}↵r = calc(*(3, 1), **kw) ~~ (r, kw) ~~ El desempaquetado no cambia el diccionario del que proceden los argumentos.
+T ~~ try:↵    err = calc(n=2)↵except TypeError as e:↵    err = type(e).__name__ ~~ (err, calc(2, **{"offset": 0})) ~~ n va antes de / y no se puede pasar por palabra clave.
+S ~~ Estado mutable al omitir argumentos ~~ def register(name, labels=[], *, audit=None):↵    labels.append(name)↵    if audit is not None: audit.append(len(labels))↵    return labels↵tracker = []
+P ~~ first = register("A", audit=tracker) ~~ (first, tracker) ~~ La llamada inicial agrega A al valor por defecto.
+T ~~ second = register("B") ~~ (first is second, first) ~~ Ambas llamadas reutilizan la misma lista por defecto.
+T ~~ third = register("C", [], audit=tracker) ~~ (first, third, tracker) ~~ Una lista explícita tiene su propio estado incluso si está vacía.
+T ~~ register.__defaults__[0].clear()↵after = register("D", audit=tracker) ~~ (after, first, tracker) ~~ Se vacía la lista original desde __defaults__; las referencias existentes observan el cambio.
+T ~~ local = after[:]↵register("E", local, audit=tracker)↵register("F") ~~ (local, first, tracker) ~~ El corte separa el estado y cada llamada modifica su lista correspondiente.
+F ~~ def fixed(item, tags=None):↵    if tags is None: tags = []↵    tags.append(item)↵    return tags ~~ print((fixed("G"), fixed("H"), type(fixed.__defaults__[0]).___)) => __name__ ~~ Con None como marcador se construye una lista distinta en cada llamada omitida.
+S ~~ Contratos, valores por defecto y argumentos reenviados ~~ def collect(x, /, *extra, tags=None, strict=True):↵    "Devuelve las etiquetas modificadas."↵    if tags is None: tags = []↵    if strict: assert type(x) is int and x >= 0↵    tags.extend([x, *extra])↵    return tags, len(extra)↵shared = []↵cfg = {"tags": shared}
+T ~~ a, count = collect(2, 3, **cfg) ~~ (a, count, a is shared) ~~ ** conserva la identidad del valor tags y *extra reúne el argumento adicional.
+T ~~ b, n2 = collect(4, tags=shared, strict=False) ~~ (a, b, n2) ~~ La reasignación local de b no separa las referencias al mismo acumulador.
+T ~~ try:↵    miss = collect(True, **cfg)↵except AssertionError:↵    miss = "rechazado" ~~ (miss, shared) ~~ El tipo exacto bool no cumple la aserción. El acumulador no llega a modificarse.
+T ~~ def relay(first, *rest, cfg=None):↵    return collect(first, *rest, **({} if cfg is None else cfg))↵c, nc = relay(7, 8, 9) ~~ (c, nc, shared) ~~ El reenvío preserva los dos argumentos adicionales y sin cfg crea una lista nueva.
+T ~~ cfg2 = {**cfg, "strict":False}↵d, nd = relay(-1, 0, cfg=cfg2) ~~ (d[-3:], nd, cfg["tags"] is cfg2["tags"]) ~~ Copiar el diccionario de opciones no copia su lista; strict False evita la aserción.
+T ~~ strict_copy = {"tags":shared[:], "strict":True}↵snap, ns = relay(6, cfg=strict_copy)↵tail, nt = collect(5, *snap[-2:], **cfg) ~~ (snap[-3:], tail[-4:], ns + nt, collect.__doc__.split()[0]) ~~ Se muta la copia antes de extraer dos argumentos que se agregan al original; la docstring sigue asociada a collect.
+@ ~~ 2.3
+S ~~ Nombres importados y alias ~~ import math as m↵from math import floor as down↵values = [2.4, 5.1]
+P ~~ a = down(values[0]) ~~ a ~~ El alias down referencia la función floor.
+T ~~ b = m.ceil(values[1]) ~~ (a, b) ~~ ceil es otro atributo del módulo.
+P ~~ equal = down is m.floor ~~ equal ~~ Ambas rutas apuntan al mismo objeto función.
+T ~~ next_down = down↵down = m.ceil ~~ (down(values[0]), next_down(values[0])) ~~ Reasignar un nombre local no modifica la función que ya estaba en el otro alias.
+T ~~ lookup = {"ceil": down, "floor": next_down} ~~ [lookup[k](values[1]) for k in sorted(lookup)] ~~ El orden por nombre ejecuta primero ceil y luego floor.
+S ~~ Importación dinámica y caché ~~ from importlib import import_module↵a = import_module("statistics")↵b = import_module("math")
+P ~~ mean = a.mean([3, 5, 7]) ~~ mean ~~ import_module entrega el objeto módulo y mean usa sus datos.
+T ~~ root = getattr(b, "sqrt") ~~ (mean, root(25)) ~~ getattr busca el atributo cuyo nombre se construye como texto.
+P ~~ another = import_module("statistics") ~~ (another is a, another.__name__) ~~ La segunda importación reutiliza el módulo en caché.
+T ~~ mods = {"math": b, "stats": another}↵funcs = [getattr(mods[k], name) for k, name in (("stats","median"), ("math","floor"))] ~~ (funcs[0]([1, 9, 5]), funcs[1](2.9)) ~~ Cada par elige el módulo y después su función por nombre.
+T ~~ import sys↵mod = sys.modules[another.__name__] ~~ (mod is another, getattr(mod, "mean") is a.mean, "stats" in sys.modules) ~~ sys.modules usa el nombre real de importación y no el alias del diccionario local.
+S ~~ Ejecución aislada de un módulo didáctico ~~ from types import ModuleType↵source = "events = []\ndef run():\n    events.append(__name__)\nif __name__ == '__main__':\n    run()\n"↵a, b = ModuleType("samples"), ModuleType("__main__")↵exec(source, vars(a))
+P ~~ initial = a.events[:] ~~ (a.__name__, initial) ~~ La condición del punto de entrada es falsa para samples.
+T ~~ exec(source, vars(b)) ~~ (a.events, b.events) ~~ El mismo código sí llama a run cuando __name__ es __main__.
+T ~~ callback = a.run↵callback() ~~ (a.events, b.events) ~~ La función usa el espacio global donde fue definida.
+T ~~ b.run = callback↵b.run() ~~ (a.events, b.events) ~~ Asignar la función a otro módulo no cambia sus variables globales.
+T ~~ a.__name__ = "renamed"↵callback() ~~ (a.events[-1], callback.__globals__ is vars(a)) ~~ El cierre de una función de módulo consulta su diccionario global actual.
+T ~~ before = a.events↵exec(source, vars(a))↵callback() ~~ (before, a.events, a.run is callback) ~~ Reejecutar crea una lista y función nuevas. La función antigua sigue consultando las nuevas variables del mismo diccionario.
+S ~~ Auditoría de dos espacios de nombres ~~ from types import ModuleType↵sample = "offset=1\ndef step(n):\n    return n+offset\n"↵a = ModuleType("lab_a")↵b = ModuleType("lab_b")↵for m in (a,b): exec(sample, vars(m))↵b.offset = 4↵p, q = a.step, b.step
+T ~~ x = [fn(3) for fn in (p, q)] ~~ x ~~ La misma definición ejecutada en dos diccionarios consulta dos offsets distintos.
+T ~~ a.step = b.step↵y = [fn(2) for fn in (p, a.step, q)] ~~ y ~~ El objeto p retiene el diccionario de a; a.step ahora consulta el de b.
+T ~~ a.offset, b.offset = b.offset, a.offset↵z = (p(0), q(0), a.step(0)) ~~ z ~~ Cambiar atributos altera las referencias globales que usan ambos objetos.
+T ~~ exec("def entry(n):\n    return step(n) * 2", vars(a))↵a2 = a.entry(1) ~~ (a2, p.__module__, q.__module__) ~~ entry busca step en a, donde apunta a b; __module__ registra la definición original.
+T ~~ frozen = a.entry↵a.step = p↵exec("offset=8", vars(a)) ~~ (frozen(1), q(1), frozen.__globals__["step"] is p) ~~ La consulta de step se hace en tiempo de llamada y encuentra ahora p, que también ve el offset actualizado.
+T ~~ a.__name__ = "__main__"↵exec("result = entry(0) if __name__ == '__main__' else 0", vars(a))↵before = a.result↵a.step = q ~~ (before, frozen(2), (p.__module__, a.__name__), q.__globals__ is vars(b)) ~~ Cambiar __name__ activa el bloque, pero no actualiza __module__ de objetos ya definidos, ni fija para siempre la búsqueda de step.
+@ ~~ 3.1
+S ~~ Bolsas de identificadores ~~ a = ["m2", "m1", "m2", "m3"]↵b = ["m2", "m4", "m1"]
+P ~~ uniq = set(a) ~~ sorted(uniq) ~~ El conjunto elimina duplicados y sorted fija un orden para leer la salida.
+T ~~ overlap = uniq & set(b) ~~ (sorted(overlap), len(a) - len(uniq)) ~~ La intersección conserva los identificadores compartidos y la diferencia de longitudes cuenta duplicados.
+P ~~ delta = uniq ^ set(b) ~~ sorted(delta) ~~ La diferencia simétrica conserva los identificadores presentes solo en una colección.
+T ~~ ordered = list(dict.fromkeys(a + b)) ~~ ordered ~~ Las claves únicas conservan el orden de primera aparición.
+T ~~ pair = ([x for x in a if x in delta], tuple(x for x in b if x in overlap)) ~~ pair ~~ El filtro conserva el orden y la multiplicidad de cada lista de origen.
+S ~~ Copias y mutaciones ~~ reads = [["m1", 2], ["m2", 7]]↵alias = reads↵copy = reads[:]
+P ~~ copy.append(["m3", 5]) ~~ (len(reads), len(copy)) ~~ La copia tiene un contenedor exterior nuevo.
+T ~~ alias[0][1] += 3 ~~ (reads[0], copy[0]) ~~ Las dos listas siguen compartiendo la fila interior modificada.
+P ~~ copy[1] = ["m2", 0] ~~ (reads[1], copy[1]) ~~ Reemplazar una fila dentro de copy no cambia la posición correspondiente de reads.
+T ~~ frozen = tuple(tuple(row) for row in reads)↵reads[0][1] = 9 ~~ (frozen[0], copy[0]) ~~ Copiar cada fila a tupla congela sus valores actuales, mientras copy sigue viendo la fila original.
+T ~~ common = set(frozen) & {tuple(r) for r in copy} ~~ (sorted(common), alias is reads) ~~ La comparación por tuplas comprueba ambas columnas, no solo el identificador.
+S ~~ Orden estable y claves compuestas ~~ data = [("m2", 5), ("m1", 5), ("m1", 2), ("m3", 7), ("m2", 5)]↵uniq = list(dict.fromkeys(data))↵top = sorted(uniq, key=lambda row: -row[1])
+P ~~ head = top[:3] ~~ head ~~ El ordenamiento conserva la posición original de los empates.
+T ~~ by_key = sorted(uniq, key=lambda row: (-row[1], row[0])) ~~ by_key[:3] ~~ La segunda componente rompe el empate por identificador.
+T ~~ marker = set(data[::2]) ^ set(data[1::2]) ~~ sorted(marker) ~~ La comparación se hace entre pares completos separados por paridad de índice.
+T ~~ view = [row for row in by_key if row in marker] ~~ view ~~ Primero se fija el orden y después se filtran los miembros de la diferencia simétrica.
+T ~~ ids = {x for x, n in view}↵flat = [row for row in top if row[0] in ids] ~~ (len(ids), flat[-2:]) ~~ Al pasar a claves por identificador reaparecen pares con otro conteo.
+T ~~ counts = [(k, sum(n for x,n in flat if x == k)) for k in sorted(ids)] ~~ (counts, tuple(reversed(counts))) ~~ La reducción suma registros que comparten identificador después de recortar por pertenencia.
+S ~~ Alias, deduplicación y empates ~~ rows = [["A", [2, 4]], ["B", [3]], ["A", [1]], ["C", [3]]]↵alias = rows[:2]↵copy = [row[:] for row in rows]↵frozen = [(k, tuple(nums)) for k, nums in rows]↵shared = copy[0][1]↵shared += [1]↵copy[-1][1] = [7]
+T ~~ snapshot = [(k, tuple(nums)) for k, nums in copy] ~~ (snapshot[0], frozen[0], alias[0]) ~~ La copia intermedia conserva listas de medidas compartidas, mientras frozen almacena tuplas.
+T ~~ overlap = set(snapshot) & set(frozen) ~~ sorted(overlap) ~~ Solo coincide la pareja completa con idéntico contenido.
+T ~~ mixed = sorted(snapshot + frozen, key=lambda row: (-sum(row[1]), row[0]))↵ordered = list(dict.fromkeys(mixed)) ~~ ordered[:3] ~~ El orden estable coloca primero mayores sumas y conserva la primera copia en parejas idénticas.
+T ~~ bag = {k for k,_ in ordered if sum(_) >= 3}↵alias[-1][1].append(0) ~~ (sorted(bag), copy[1], frozen[1]) ~~ La mutación se propaga a listas interiores compartidas pero no al snapshot congelado.
+T ~~ current = {(k, tuple(nums)) for k,nums in rows}↵changes = [r for r in ordered if r in current ^ set(frozen)] ~~ changes ~~ Solo se muestran cambios observables que ya existían en el orden calculado.
+T ~~ tagged = [(k, len(set(nums)), sum(nums)) for k, nums in ordered if k in bag]↵ranking = sorted(set(tagged), key=lambda x: (x[1]-x[2], x[0], x[2])) ~~ (ranking[:4], len(set(ordered) - current), alias[0][1] is shared) ~~ Combina deduplicación de informes, una clave calculada con desempates y una última comprobación de alias.
+@ ~~ 3.2
+S ~~ Contar valores de una muestra ~~ seq = "ACGCCA"↵counts = {}
+P ~~ for base in seq: counts[base] = counts.get(base, 0) + 1 ~~ counts ~~ get inicializa el conteo faltante con cero.
+T ~~ repeated = {k:v for k,v in counts.items() if v > 1} ~~ repeated ~~ La comprensión conserva solo claves por encima del umbral.
+P ~~ ranking = sorted(counts, key=counts.get, reverse=True) ~~ ranking ~~ Se ordenan claves por sus valores de mayor a menor.
+T ~~ default = counts.get("T", 0)↵mark = counts.setdefault("N", 1) ~~ (default, mark, counts) ~~ get no escribe; setdefault inserta y devuelve el valor faltante.
+T ~~ mirror = {v:k for k,v in counts.items()} ~~ (mirror, len(counts) - len(mirror)) ~~ Valores repetidos se convierten en claves repetidas que sobrescriben.
+S ~~ Inventario por lote ~~ rows = [("x","A",2), ("y","A",3), ("x","C",4), ("x","A",5)]↵groups = {}
+P ~~ for batch, base, n in rows: groups.setdefault(batch, []).append((base,n)) ~~ groups["x"] ~~ setdefault conserva una lista para cada lote.
+T ~~ latest = {k:{base:n for base,n in group} for k,group in groups.items()} ~~ latest ~~ Dentro de cada lote se conserva el último conteo para una base repetida.
+P ~~ merged = latest["x"] | latest["y"] ~~ merged ~~ La unión da prioridad al valor del diccionario derecho.
+T ~~ total = {k:sum(n for _, n in v) for k, v in groups.items()} ~~ sorted(total.items(), key=lambda item: (-item[1], item[0])) ~~ La suma usa todas las filas, y el orden toma primero los lotes mayores.
+T ~~ view = latest["x"].keys()↵latest["x"]["T"] = 0 ~~ (sorted(view & merged.keys()), sorted(view - merged.keys())) ~~ La vista de claves es dinámica, mientras merged se calculó antes del cambio.
+S ~~ Vistas, copias y referencias internas ~~ rows = [("a", "G", 4), ("b", "C", 2), ("a", "C", 3), ("a", "G", 1)]↵db = {}↵for k,b,n in rows: db.setdefault(k, {})[b] = db.setdefault(k, {}).get(b, 0) + n↵view = db["a"].items()↵copy = db.copy()
+P ~~ before = sorted(view) ~~ before ~~ Las filas de G con la misma muestra se acumulan.
+T ~~ copy["a"]["G"] += 2 ~~ (sorted(view), before) ~~ La copia superficial comparte el diccionario interno, pero la lista before es una captura.
+T ~~ copy["b"] = {"G": 6} ~~ (db["b"], copy["b"]) ~~ Reemplazar el valor exterior de b solo cambia la copia.
+T ~~ combined = {**db["a"], **copy["b"]} ~~ combined ~~ La expansión derecha sobrescribe G sin modificar db.
+T ~~ filtered = {k: {b:v for b,v in inner.items() if v >= 3} for k,inner in db.items()} ~~ (filtered, tuple(k for k in db if filtered[k])) ~~ La comprensión interna filtra las medidas y la externa conserva incluso grupos vacíos.
+T ~~ changes = {(k, b):n - filtered[k].get(b, 0) for k, inner in db.items() for b,n in inner.items()} ~~ sorted(changes.items(), key=lambda t: (-t[1], t[0])) ~~ Las claves compuestas conservan el grupo, y lo eliminado aporta diferencia positiva.
+S ~~ Consolidación de mediciones y precedencias ~~ from collections import Counter↵rows = [("x","A",3),("y","C",2),("x","C",1),("x","A",-2),("y","G",3),("z","A",0)]↵scores = {}↵for k, b, n in rows: scores.setdefault(k,Counter())[b] += n↵overrides = {"x":{"C":0}, "z":{"A":4}}↵final = {k: dict(v) | overrides.get(k,{}) for k,v in scores.items()}
+T ~~ active = {k: {b:n for b,n in vals.items() if n > 0} for k, vals in final.items()} ~~ active ~~ El override aplica antes del filtro y puede borrar un valor útil al llevarlo a cero.
+T ~~ by_base = Counter()↵for vals in active.values(): by_base.update(vals) ~~ sorted(by_base.items()) ~~ update de Counter añade conteos por clave en vez de reemplazarlos.
+T ~~ types = {b:k for k,vals in active.items() for b in vals} ~~ types ~~ La última muestra observada para cada base sobrescribe los valores anteriores.
+T ~~ totals = {k:sum(values.values()) for k,values in active.items()}↵order = sorted(totals, key=lambda k: (-totals[k], len(active[k]), k)) ~~ order ~~ La clave considera total, número de bases y orden alfabético.
+T ~~ overlap = {k: sorted(active[k].keys() & by_base.keys()) for k in reversed(order)}↵winner = {b:k for k in overlap for b in overlap[k]} ~~ tuple(sorted(winner.items())) ~~ Se invierte el orden y la escritura posterior favorece al grupo de mayor prioridad.
+T ~~ report = {k: tuple((b, by_base[b]-active[k][b]) for b in overlap[k] if winner[b] == k) for k in order}↵audit = {k:len(v) for k,v in report.items() if v} ~~ (tuple(report.items()), audit, list(scores["z"].elements())) ~~ Combina las ganancias por exclusión, grupos que ganan bases y un Counter original que mantiene clave de conteo cero.
+@ ~~ 3.3
+S ~~ Lectura parcial de un flujo ~~ from io import StringIO↵f = StringIO("A\nCG\nTT\n")
+P ~~ a = f.readline() ~~ (a.strip(), f.tell()) ~~ readline consume también el salto, que cuenta para la posición.
+T ~~ b = next(f).strip() ~~ (b, f.tell()) ~~ El iterador de líneas usa el mismo cursor.
+P ~~ rest = f.read() ~~ (rest.strip(), f.readline()) ~~ read llega hasta el final y la siguiente lectura devuelve una cadena vacía.
+T ~~ f.seek(0)↵two = f.read(2) ~~ (repr(two), list(f)) ~~ Reposicionar vuelve al comienzo; read(2) consume A y su salto.
+T ~~ f.close()↵status = f.closed ~~ (status, len(two)) ~~ El flujo cerrado no cambia la cadena ya obtenida.
+S ~~ Bytes y texto Unicode ~~ data = "mβ|AC\n"↵wire = data.encode("utf-8")
+P ~~ size = len(wire) ~~ (len(data), size) ~~ β requiere dos bytes, aunque cuenta como un carácter en la cadena.
+T ~~ head = wire.split(b"|",1)[0] ~~ (head[0], head.decode("utf-8")) ~~ Indexar bytes da un entero. decode reconstruye caracteres.
+P ~~ broken = head[:2].decode("utf-8", errors="replace") ~~ broken ~~ El corte conserva solo parte de β y se inserta el carácter de reemplazo.
+T ~~ back = broken.encode("utf-8") ~~ (len(back), len(head), back == head) ~~ El reemplazo es un carácter distinto que requiere tres bytes.
+T ~~ from io import BytesIO↵with BytesIO(wire) as f: first, tail = f.read(1), f.read() ~~ (first, tail.decode(), f.closed) ~~ Se corta antes de β, sin partir sus bytes; el contexto cierra BytesIO.
+S ~~ Consumidores de un generador ~~ def reads():↵    for row in [" A ","CG", "", " TT ", "G"]:↵        if row.strip(): yield row.strip()↵g = reads()↵alias = g
+P ~~ first = next(g) ~~ first ~~ next busca el primer rendimiento válido y suspende la función.
+T ~~ sizes = (len(s) for s in alias)↵n = next(sizes) ~~ (n, first) ~~ El segundo generador consume la siguiente línea del mismo origen.
+T ~~ take = next(g) ~~ take ~~ El original recoge TT y pasa por alto la cadena vacía.
+T ~~ rest = list(sizes) ~~ (rest, next(alias, "fin")) ~~ Materializar sizes agota también el generador del que depende.
+T ~~ again = reads()↵pairs = zip(again, again) ~~ list(pairs) ~~ Cada par consume dos elementos del mismo cursor.
+T ~~ from itertools import islice↵cursor = reads()↵slice1 = islice(cursor,1,3)↵preview = next(cursor) ~~ (preview, list(slice1), next(cursor,"fin")) ~~ islice aplica sus límites cuando se consume; preview ya adelantó el punto de partida.
+S ~~ Lectura en flujo, decodificación y bifurcación ~~ from io import BytesIO↵from itertools import tee, islice↵data = "α|AC\nx|\nβ|G\nx|TA\nz|CC\n".encode()↵def stream(f):↵    for line in f:↵        k,s = line.decode().strip().split("|")↵        if s: yield k,s↵f = BytesIO(data)↵g, h = tee(stream(f))
+T ~~ prefix = list(islice(g, 2)) ~~ (prefix, f.tell()) ~~ Avanzar g consume hasta dos registros válidos, contando bytes y también la fila vacía intermedia.
+T ~~ old = next(h)↵end = next(g) ~~ (old, end, f.tell()) ~~ h lee el búfer inicial sin avanzar el archivo; g sí lo hace.
+T ~~ a, b = next(h), next(g) ~~ (a, b, next(g,None)) ~~ El consumidor rápido llega al final y el lento todavía tiene filas en cola.
+T ~~ left = [len(seq) for _,seq in h]↵f.seek(0) ~~ (left, list(g), f.tell()) ~~ Reposicionar el archivo no revive un iterador agotado.
+T ~~ indices = enumerate(stream(f))↵one = next(indices)↵pairs = zip(indices, indices) ~~ (one, next(pairs), f.tell()) ~~ zip comparte el iterador enumerado: consume dos entradas por cada par.
+T ~~ second_pass = stream(f)↵first_tail = next(second_pass, None)↵drain = list(pairs)↵remaining = list(second_pass)↵f.close() ~~ (first_tail, drain, remaining, f.closed) ~~ El nuevo consumidor toma la fila que faltaba del mismo cursor; zip se agota y second_pass queda sin datos.
+@ ~~ 4.1
+S ~~ Filtro de medidas ~~ values = [3,0,4,8,-2,7]↵valid = []
+P ~~ for n in values:↵    if n > 0: valid.append(n) ~~ valid ~~ Solo los valores positivos pasan.
+T ~~ first = next((n for n in valid if n % 2 == 0),None) ~~ first ~~ next toma la primera coincidencia.
+P ~~ for i,n in enumerate(values):↵    if n == 8: break ~~ i ~~ break conserva el índice que lo activó.
+T ~~ found = []↵for n in values[:i]:↵    if not n: continue↵    found.append(n) ~~ found ~~ El corte excluye el marcador y continue salta el cero.
+T ~~ paired = [(j,n) for j,n in enumerate(found,1) if j==n or (j+n)%2==0] ~~ paired ~~ El filtro usa índices renumerados tras las dos exclusiones.
+S ~~ Búsqueda con bucles anidados ~~ grids = [[0,2],[4,0],[6,9],[8,3]]↵seen = []
+P ~~ for row in grids:↵    for n in row:↵        if n: seen.append(n) ~~ seen ~~ El recorrido externo preserva el orden de filas.
+T ~~ hits = []↵for row in grids:↵    for n in row:↵        if n > 5: hits.append(n); break ~~ hits ~~ break solo sale del bucle interno.
+P ~~ empty = []↵for i,row in enumerate(grids):↵    for n in row:↵        if n==0: break↵    else: empty.append(i) ~~ empty ~~ El else interno registra filas sin ningún cero.
+T ~~ upto = []↵for i,row in enumerate(grids):↵    if sum(row)>10: break↵    upto.append(i) ~~ (upto, hits[i-len(empty)]) ~~ El corte calcula su índice con la cantidad de filas sin cero.
+T ~~ filtered = [tuple(row) for i,row in enumerate(grids) if i in empty and any(n % 2 for n in row)] ~~ (filtered, sum(n for row in filtered for n in row if n % 2)) ~~ El segundo recorrido suma solo los impares admitidos.
+S ~~ Umbrales, acumulación y cortocircuito ~~ data = [4,0,9,2,7,3,8]↵total = 0↵used = []↵for i,n in enumerate(data):↵    if n < 3: continue↵    if total+n > 20: break↵    total += n↵    used.append((i,n))
+P ~~ remaining = data[i:] ~~ (total, used, remaining) ~~ Se conserva el dato que disparó break en la cola.
+T ~~ marks = []↵for j,n in enumerate(remaining,i):↵    if n % 2 == 0: continue↵    marks.append((j,n)) ~~ marks ~~ Los índices se mantienen aunque solo se consideren los impares.
+T ~~ j = len(used)-1↵while j >= 0 and used[j][1] % 2: j -= 1 ~~ j ~~ La prueba izquierda evita indexar después del inicio.
+T ~~ check = [(p,q) for p,q in zip(used, marks) if p[1] < q[1]] ~~ check ~~ zip termina en la colección más corta y conserva pares alineados.
+T ~~ div = [n and total // n for n in data[:i]] ~~ div ~~ El cero no evalúa la división.
+T ~~ mask = [k for k,x in enumerate(div) if x and all(x != m for _, m in marks)] ~~ (mask, total-sum(data[k] for k in mask)) ~~ El filtro usa los cocientes, pero el cálculo final vuelve a los valores originales.
+S ~~ Máquina de estados de control de calidad ~~ readings = [[3,5,0,4],[2,9,7],[1,1,1],[4,6,2]]↵trace = []↵carry = 1↵for i,row in enumerate(readings):↵    for j,n in enumerate(row):↵        if n == 0: continue↵        if n + carry > 12: trace.append((i,j,"stop",carry)); break↵        carry = (carry+n)%7↵    else: trace.append((i,j,"ok",carry))
+T ~~ stops = [i for i,_,state,_ in trace if state=="stop"] ~~ (trace, stops) ~~ Distingue el estado persistente y el else del bucle interno.
+T ~~ weighted = [j+n for _,j,_,n in trace if not n%2] ~~ weighted ~~ Usa solo estados de carry par.
+T ~~ flags = [i in stops or bool(n and (j+n)%3) for i,j,_,n in trace] ~~ flags ~~ Los stops son verdaderos sin evaluar el resto.
+T ~~ picks = [(i, sum(readings[i][:j+1])) for (i,j,_,_),ok in zip(trace,flags) if ok] ~~ picks ~~ El segundo recorrido usa el índice final guardado por el primer bucle.
+T ~~ limit = 0↵touched = []↵for i,n in reversed(picks):↵    if limit+n>22: break↵    touched.append(i); limit+=n ~~ (touched, limit, i) ~~ La inversión cambia el presupuesto consumido y deja el índice rechazado.
+T ~~ last = [p for p in trace if p[0] in touched or (p[0] in stops and p[-1] >= 2)]↵checksum = sum((i-j)*(n+1) for i,j,_,n in last) ~~ (last, checksum, len(weighted)+sum(flags)) ~~ Combina la traza, el corte por presupuesto y el cortocircuito acumulado.
+@ ~~ 4.2
+S ~~ Formato de un registro ~~ rows = [">m1 norte"," AC ","GT",">m2","CA","N"]↵head = rows[0]
+P ~~ key = head[1:].split()[0] ~~ key ~~ Se retira el prefijo y se extrae el primer campo.
+T ~~ first = "".join(x.strip() for x in rows[1:3]) ~~ first ~~ El corte toma solo las líneas del primer registro.
+P ~~ boundary = [i for i,r in enumerate(rows) if r.startswith(">")] ~~ boundary ~~ Las cabeceras señalan inicios.
+T ~~ ends = [*boundary[1:],len(rows)]↵cuts = list(zip(boundary,ends)) ~~ cuts ~~ El último registro acaba al final del flujo.
+T ~~ records = {rows[a][1:].split()[0]:"".join(x.strip() for x in rows[a+1:b]) for a,b in cuts} ~~ records ~~ La partición en intervalos excluye cada cabecera.
+S ~~ Incluir registros vacíos ~~ lines = [">a","AC","",">b",">c","TT"," G "]↵seen = []
+P ~~ data = [(i,s.strip()) for i,s in enumerate(lines) if s.strip()] ~~ len(data) ~~ Las filas vacías se omiten sin renumerar.
+T ~~ for i,s in data:↵    if s.startswith(">"): seen.append((i,s[1:])) ~~ seen ~~ Se detectan todas las cabeceras, incluidas las consecutivas.
+P ~~ lens = [(k,sum(len(s) for j,s in data if i<j<end))↵        for (i,k),end in zip(seen,[i for i,k in seen[1:]]+[len(lines)])] ~~ lens ~~ El intervalo vacío de b produce longitud cero.
+T ~~ positive = dict((k,n) for k,n in lens if n) ~~ positive ~~ Se conserva la diferencia entre cero y ausencia hasta este filtro.
+T ~~ inverse = {n: [k for k,v in lens if v==n] for n in sorted(set(dict(lens).values()))} ~~ inverse ~~ La agrupación incluye todos los valores, también cero.
+S ~~ Parser sin saltarse el último registro ~~ text = [">ma loteX","aC"," G",">mb",">ma loteY","TT"," C"]↵name = None↵buf = []↵found = []↵for line in text:↵    line = line.strip()↵    if line.startswith(">"):↵        if name is not None: found.append((name,"".join(buf)))↵        name = line[1:].split()[0]; buf = []↵    elif name is not None: buf.append(line.upper())
+P ~~ before = found[:] ~~ (before, name, buf) ~~ El registro final sigue en el acumulador.
+T ~~ if name is not None: found.append((name,"".join(buf))) ~~ found ~~ El cierre explícito guarda la última entrada, incluso con nombre repetido.
+T ~~ last = dict(found) ~~ (last, len(found)) ~~ El mapa conserva la última secuencia para un identificador repetido.
+T ~~ kept = [(k,seq) for k,seq in found if seq and "G" not in seq] ~~ kept ~~ Se descartan la secuencia vacía y la que contiene G.
+T ~~ lengths = {k:[len(seq) for q,seq in found if q==k] for k in last} ~~ lengths ~~ Agrupar por nombre mantiene las longitudes de ambos ma.
+T ~~ span = [(k,x[0],x[-1]) for k,x in lengths.items() if x[0]==x[-1]] ~~ (span, sum(map(len,lengths.values()))) ~~ La igualdad de longitudes no prueba igualdad de secuencia.
+S ~~ Normalización FASTA con duplicados y esquema de posiciones ~~ raw = ["cabe suelta",">m.01 lote a","ac","N G",">m.02",">m.01 lote b","CC","T",">m.03"," A "]↵def records(xs):↵    key, chars, start = None, [], -1↵    for i,ln in enumerate(xs):↵        ln = ln.strip()↵        if ln.startswith(">"):↵            if key is not None: yield key, "".join(chars), start↵            key = ln[1:].split()[0]; chars = []; start = i↵        elif key is not None: chars.append("".join(ln.upper().split()))↵    if key is not None: yield key, "".join(chars), start↵rows = list(records(raw))
+T ~~ first = [(k,n,len(s)) for k,s,n in rows] ~~ first ~~ El parser conserva el inicio real, ignora el texto previo y emite vacíos.
+T ~~ dup = {k:[s for q,s,_ in rows if q==k] for k,_,_ in rows} ~~ dup ~~ Las claves duplicadas agrupan secuencias en orden.
+T ~~ qc = [(k,s.count("G")+s.count("C"), len(s)-s.count("N")) for k,s,_ in rows if s] ~~ qc ~~ Las N excluyen posiciones del denominador.
+T ~~ latest = {k:(s,n) for k,s,n in rows if s and "N" not in s} ~~ sorted(latest.items()) ~~ El filtro previo cambia qué registro gana por clave.
+T ~~ spans = {(k,n):[i+n for i,x in enumerate(s) if x in "GC"] for k,s,n in rows if s} ~~ sorted(spans.items()) ~~ Se conserva la cabecera como desplazamiento artificial de coordenadas.
+T ~~ audit = [(k,len(dup[k]),sum(spans[k,n]),sum(a for x,a,b in qc if x==k and b>=2))↵         for k,(s,n) in sorted(latest.items())] ~~ (audit, sum(not s for _,s,_ in rows)) ~~ Cruza el último registro limpio con historial, posiciones y sumas con denominador válido.
+@ ~~ 4.3
+S ~~ Ventanas sobre una lectura corta ~~ s = "GACTTCA"↵width = 3
+P ~~ starts = list(range(0,len(s),width)) ~~ starts ~~ range puede incluir un inicio sin triplete completo.
+T ~~ all_windows = [s[i:i+width] for i in starts] ~~ all_windows ~~ slicing devuelve un fragmento corto al final.
+P ~~ full = [w for w in all_windows if len(w)==width] ~~ full ~~ El filtro elimina el resto.
+T ~~ overlap = [s[i:i+width] for i in range(len(s)-width+1)] ~~ overlap ~~ Paso uno conserva las ventanas que se solapan.
+T ~~ nearest = [(i,w) for i,w in enumerate(overlap) if not w.startswith("A") and w[-1]=="T"] ~~ nearest ~~ Las coordenadas de inicio se fijan antes del doble filtro.
+S ~~ Leer valores con fallos ~~ raw = ["4","nad","0","2"]↵counts = []; mistakes = []
+P ~~ for i,x in enumerate(raw):↵    try: counts.append((i,int(x)))↵    except ValueError: mistakes.append(i) ~~ (counts, mistakes) ~~ La conversión inválida se registra sin detener el bucle.
+T ~~ results = []↵for i,n in counts:↵    try: results.append((i,8//n))↵    except ZeroDivisionError: results.append((i,None)) ~~ results ~~ El cero se conserva en entrada pero no admite división.
+P ~~ used = [(i,r) for i,r in results if r is not None] ~~ used ~~ Se excluyen solo los errores de división.
+T ~~ marks = {i:"dato" for i,_ in used}|{i:"texto" for i in mistakes} ~~ sorted(marks.items()) ~~ Se combinan fuentes con índices originales.
+T ~~ unresolved = [i for i,_ in enumerate(raw) if i not in marks] ~~ (unresolved, sum(r for _,r in used)) ~~ Los índices no cubiertos corresponden a divisiones rechazadas.
+S ~~ Excepciones, continue y finally ~~ data = ["3","x","0","2"]↵log = []↵out = []↵for i,x in enumerate(data):↵    try: n=int(x); v=9//n↵    except ValueError: log.append(("texto",i)); continue↵    except ZeroDivisionError: log.append(("cero",i))↵    else: out.append((i,v))↵    finally: log.append(("fin",i))
+P ~~ good = [i for i,_ in out] ~~ (good, log[:4]) ~~ finally también se ejecuta al usar continue.
+T ~~ stops = [i for k,i in log if k!="fin"] ~~ (stops, [log.count(("fin",i)) for i in stops]) ~~ Cada fallo sigue produciendo un cierre exacto.
+T ~~ d = dict(out)↵windows = [[d.get(j) for j in range(i,i+2)] for i in range(len(data)-1)] ~~ windows ~~ Las ventanas preservan huecos correspondientes a errores.
+T ~~ checks = [all(v is not None for v in w) or sum(v or 0 for v in w) for w in windows] ~~ checks ~~ or puede devolver el entero calculado cuando la condición izquierda es falsa.
+T ~~ last = [(i,k) for k,i in reversed(log) if k!="fin" and checks[min(i,len(checks)-1)]] ~~ last ~~ El filtro vuelve desde los errores hacia las ventanas.
+T ~~ edge = [((a,b),d.get(a,0)-d.get(b,0)) for a,b in zip(stops,good)] ~~ (edge, len(log)-len(data)) ~~ Se alinean índices rechazados y aceptados sin perder el total de eventos extra.
+S ~~ Tramos completos con errores recuperables ~~ data = ["7","0","x","-2","3","4"]↵events = []; ok = {}↵def evaluate(t):↵    n = int(t)↵    if n<0: raise ArithmeticError("negativo")↵    return 12//n↵for i,t in enumerate(data):↵    try: ok[i]=evaluate(t)↵    except (ValueError, ArithmeticError) as e: events.append((i,type(e).__name__))↵    finally: events.append((i,"fin"))
+T ~~ err = {i:k for i,k in events if k!="fin"} ~~ (ok,err) ~~ ZeroDivisionError es una subclase de ArithmeticError y entra en el mismo bloque.
+T ~~ probes = [(i,[ok.get(j) for j in range(i,i+3)]) for i in range(len(data)-2)] ~~ probes ~~ Se forman ventanas completas, incluyendo huecos como None.
+T ~~ good = [(i,sum(v for v in w if v is not None)) for i,w in probes if any(w)] ~~ good ~~ any filtra por verdad, y la suma descarta ausencias.
+T ~~ mistakes = [(i,tuple(err.get(j,"ok") for j in range(i,i+3))) for i,_ in good] ~~ mistakes ~~ Se proyecta el mapa de fallos sobre las mismas coordenadas.
+T ~~ adjusted = {i:n-sum(k!="ok" for k in keys) for (i,n),(_,keys) in zip(good,mistakes)} ~~ sorted(adjusted.items(),key=lambda x:(-x[1],x[0])) ~~ Cada error reduce el valor de su ventana y se ordena con desempate por inicio.
+T ~~ best = max(adjusted,key=lambda i:(adjusted[i],-i))↵left = [(i,k) for i,k in events if best<=i<best+3 and k!="fin"] ~~ (best, adjusted[best], left, len(events)-len(err)) ~~ Selecciona la ventana óptima y verifica los fallos y los eventos de cierre del flujo entero.
+@ ~~ 5.1
+S ~~ Dos instancias, dos etiquetas ~~ class Read:↵    def __init__(self,id,n): self.id=id; self.n=n↵a=Read("m1",4)↵b=Read("m2",7)
+P ~~ original = b.n ~~ (a.id, original) ~~ Cada instancia almacena los argumentos que recibió.
+T ~~ a.n += 3 ~~ (a.n,b.n) ~~ Cambiar un atributo no modifica la otra instancia.
+P ~~ alias=a↵alias.id="control" ~~ (a.id,b.id) ~~ El alias apunta al mismo objeto.
+T ~~ a.note="ok" ~~ (sorted(vars(a)), hasattr(b,"note")) ~~ Los atributos pueden estar presentes en una instancia y ausentes en otra.
+T ~~ snapshot=vars(a).copy()↵del a.note ~~ ("note" in snapshot, hasattr(a,"note"), alias is a) ~~ La copia del diccionario conserva el atributo eliminado.
+S ~~ Construcción con estado mutable ~~ class Batch:↵    def __init__(self,id,reads): self.id=id; self.reads=list(reads)↵base=[["m1",4],["m2",5]]↵x=Batch("x",base)↵y=Batch("y",base)
+P ~~ same = x.reads is y.reads ~~ (same, x.reads == y.reads) ~~ list crea un contenedor exterior nuevo.
+T ~~ base[0][1] += 1 ~~ (x.reads[0],y.reads[0]) ~~ Las filas interiores siguen compartidas.
+P ~~ x.reads.pop() ~~ (len(base),len(x.reads),len(y.reads)) ~~ El pop afecta solo a la lista exterior de x.
+T ~~ y.reads[0]=["m1",0] ~~ (base[0], y.reads[0], x.reads[0]) ~~ Sustituir una fila en una copia exterior no cambia la original.
+T ~~ total={obj.id:sum(n for _,n in obj.reads) for obj in (x,y)} ~~ total ~~ La agregación observa los estados diferentes después de las mutaciones.
+S ~~ Métodos enlazados y atributos dinámicos ~~ class Read:↵    def __init__(self,k,n): self.k=k; self.n=n↵    def add(self,x): self.n+=x; return self.n↵a,b=Read("a",2),Read("b",4)↵f=a.add
+P ~~ x=f(3) ~~ (x,a.n,b.n) ~~ El método f retiene a como self.
+T ~~ g=b.add↵a,b=b,a ~~ (a.k,b.k,f.__self__.k,g.__self__.k) ~~ Intercambiar nombres no reasigna el self de los métodos.
+T ~~ a.run=f↵y=a.run(1) ~~ (y,a.n,b.n) ~~ run contiene un método ya ligado al objeto que ahora se llama b.
+T ~~ slots=vars(b)↵f(-2) ~~ (slots["n"],getattr(a,"n")) ~~ vars entrega una vista directa del estado de la instancia.
+T ~~ a.add=g↵old=getattr(a,"add")↵del a.add ~~ (old(1),a.add.__self__.k,b.n) ~~ Eliminar el atributo revela el método de clase, aunque old sigue enlazado.
+T ~~ checks=[(fn.__self__.k,fn(1)) for fn in (f,g,f,old)] ~~ (checks,a.n+b.n) ~~ La lista ejecuta en orden y cada llamada modifica la instancia enlazada.
+S ~~ Inventario de objetos con copia y propiedades ~~ class Read:↵    def __init__(self,k,vals): self.k=k; self.vals=list(vals)↵    @property↵    def mass(self): return sum(self.vals)↵    def merge(self,x): self.vals.append(x); return self.mass↵raw=[[2],[3]]↵a=Read("a",raw)↵b=Read("b",[4,5])↵pin=a.merge
+T ~~ copied=vars(a).copy()↵raw[0].append(6) ~~ (copied["vals"],a.vals is raw) ~~ list copia la estructura exterior y no anida copias.
+T ~~ clone=Read("c",a.vals)↵clone.vals[0]=8 ~~ (clone.mass if all(type(x) is int for x in clone.vals) else len(clone.vals),a.vals) ~~ La sustitución deja otra lista interior y el guard evita una suma incompatible.
+T ~~ a.vals[:]=[len(x) for x in a.vals]↵before=pin(2) ~~ (before,copied["vals"]) ~~ El cambio en el corte conserva la identidad que observa la copia de vars.
+T ~~ c=a↵a=b↵results=[a.merge(1),pin(4),c.mass] ~~ (results,clone.vals) ~~ pin sigue enlazado al objeto c. clone conservó sus propias posiciones.
+T ~~ clone.vals[-1]=len(clone.vals[-1])↵shadow={obj.k:obj.mass for obj in (a,c,clone)} ~~ sorted(shadow.items()) ~~ La suma de cada objeto se construye con el estado que tiene en ese punto.
+T ~~ moved=clone.merge↵clone.vals=c.vals↵pairs=[(fn.__self__.k,fn(i)) for i,fn in enumerate((pin,moved,a.merge),1)] ~~ (pairs, clone.mass, c.mass, copied["vals"] is clone.vals) ~~ Dos instancias comparten la lista después de la reasignación; los métodos se enlazan a objetos y observan el atributo actual.
+@ ~~ 5.2
+S ~~ Configuración de clase ~~ class Batch:↵    unit="nt"↵    def __init__(self,n): self.n=n↵a,b=Batch(4),Batch(9)
+P ~~ start=(a.unit,b.unit) ~~ start ~~ Los dos objetos resuelven unit en la clase.
+T ~~ a.unit="bp" ~~ (a.unit,b.unit,Batch.unit) ~~ Un atributo de instancia oculta el de clase.
+P ~~ Batch.unit="base" ~~ (a.unit,b.unit) ~~ Solo b sigue leyendo el valor de la clase.
+T ~~ del a.unit↵p=set(vars(a)) ~~ (a.unit, "unit" in p) ~~ Borrar el atributo muestra de nuevo el de clase.
+T ~~ label=[(obj.n,getattr(obj,"unit")) for obj in (b,a) if "unit" not in vars(obj)] ~~ label ~~ Los dos objetos carecen ahora de una unidad propia.
+S ~~ Constructores alternativos ~~ class Read:↵    multiplier=2↵    def __init__(self,n): self.n=n↵    @classmethod↵    def make(cls,n): return cls(n*cls.multiplier)↵    def __len__(self): return self.n
+P ~~ a=Read.make(3) ~~ len(a) ~~ make aplica el multiplicador y __len__ devuelve el conteo.
+T ~~ class Short(Read): multiplier=1↵b=Short.make(3) ~~ (type(b).__name__,len(b)) ~~ cls recibe Short y emplea sus atributos.
+P ~~ Read.multiplier=4↵c=Short.make(2) ~~ (len(Read.make(2)),len(c)) ~~ Short conserva su propio multiplicador.
+T ~~ ref=b.make↵base=Read.make ~~ (ref.__self__.__name__,base.__self__.__name__) ~~ Los métodos de clase recordaron la clase de acceso.
+T ~~ del Short.multiplier↵d=ref(2) ~~ (len(d),type(d).__name__,len(b)) ~~ Borrar el atributo revela el heredado, sin modificar instancias anteriores.
+S ~~ Estado mutable de clase e instancia ~~ class Panel:↵    labels=[]↵    def __init__(self,k): self.k=k↵    def add(self,x): self.labels.append(x); return len(self.labels)↵a,b=Panel("A"),Panel("B")↵a.add("ok")
+P ~~ first=b.add("check") ~~ (first,a.labels) ~~ Los dos métodos usan la misma lista de clase.
+T ~~ b.labels=b.labels[:]↵b.add("own") ~~ (Panel.labels,b.labels) ~~ La copia sombreada separa el estado de b.
+T ~~ a.add("end")↵ref=a.labels ~~ (ref,b.labels) ~~ a sigue acumulando en la clase.
+T ~~ Panel.labels=["reset"] ~~ (a.labels,b.labels,ref) ~~ Sustituir el atributo de clase no cambia las referencias a la lista antigua.
+T ~~ a.labels=ref↵del b.labels↵b.add("shared") ~~ (a.labels,b.labels) ~~ Ahora a tiene la lista original como atributo de instancia.
+T ~~ result=[(p.k,p.add(p.k), "labels" in vars(p)) for p in (a,b,a)] ~~ (result,Panel.labels) ~~ Se cuenta en orden por objeto y se registra de dónde viene el atributo.
+S ~~ Protocolo y contadores por clase ~~ class Read:↵    seen=[]↵    scale=2↵    def __init__(self,k,n): self.k=k; self.n=n; self.seen.append(k)↵    @classmethod↵    def make(cls,k,n): return cls(k,n*cls.scale)↵    def __len__(self): return self.n↵class Short(Read): scale=1↵a,b=Read.make("a",2),Short.make("b",3)
+T ~~ shared = Read.seen is Short.seen ~~ (shared,tuple(Read.seen),len(a)+len(b)) ~~ La subclase comparte seen, pero tiene otra escala.
+T ~~ Short.seen=Read.seen[:]↵c=Short.make("c",5) ~~ (Read.seen,Short.seen,len(c)) ~~ Una copia crea un registro distinto desde ese punto.
+T ~~ a.seen=Short.seen↵before=a.seen[:]↵d=Read.make("d",1) ~~ (a.seen,Read.seen,b.seen) ~~ Crear d escribe en Read mientras a tiene su referencia individual.
+T ~~ late=b.make↵del Short.scale↵e=late("e",2) ~~ (type(e).__name__,len(e),Short.seen[-1]) ~~ El classmethod ligado ve la escala de la base al invocarse.
+T ~~ Short.__len__=lambda self:self.n+1↵order=sorted((a,b,c,d,e),key=lambda obj:(-len(obj),obj.k)) ~~ [(o.k,len(o)) for o in order] ~~ len consulta el método especial en el tipo y el cambio afecta instancias existentes.
+T ~~ del Short.seen↵f=late("f",2)↵groups={k:tuple(obj.k for obj in (*order,f) if (obj.seen is Read.seen)==k) for k in (False,True)} ~~ (groups,a.seen,Read.seen,len(f)) ~~ Reevalúa la resolución de seen y del método especial tras dos cambios de clase.
+@ ~~ 5.3
+S ~~ Tipos de una colección ~~ class Base:↵    kind="raw"↵    def tag(self): return self.kind.upper()↵class Child(Base): kind="trimmed"↵a,b=Base(),Child()
+P ~~ x=b.tag() ~~ x ~~ El método heredado consulta kind en el objeto real.
+T ~~ counts=(isinstance(b,Base),isinstance(a,Child)) ~~ counts ~~ La relación de sustitución es direccional.
+P ~~ Child.kind="checked" ~~ (a.tag(),b.tag()) ~~ El atributo de la subclase sobrescribe al heredado.
+T ~~ del Child.kind↵b.kind="muestra" ~~ (a.tag(),b.tag()) ~~ Un atributo individual sigue teniendo prioridad.
+T ~~ tags=[type(o).__name__+":"+o.tag() for o in (b,a) if isinstance(o,Base)] ~~ tags ~~ El filtro reconoce ambos tipos y el método usa su estado específico.
+S ~~ Composición de una colección ~~ class Item:↵    def __init__(self,n): self.n=n↵    def score(self): return self.n↵class Panel:↵    def __init__(self,items): self.items=list(items)↵    def total(self): return sum(i.score() for i in self.items)↵a,b=Item(3),Item(5)↵p=Panel([a,b])
+P ~~ before=p.total() ~~ before ~~ Panel delega el cálculo en los objetos que contiene.
+T ~~ a.n=1 ~~ (before,p.total()) ~~ La colección contiene referencias a los objetos.
+P ~~ class Doubled(Item):↵    def score(self): return super().score()*2↵c=Doubled(4) ~~ c.score() ~~ La subclase amplía el resultado de la base.
+T ~~ p.items[1]=c↵d=Panel(p.items) ~~ (p.total(),d.total()) ~~ Ambas listas contienen los mismos objetos en ese momento.
+T ~~ c.n+=2↵p.items.append(b) ~~ (p.total(),d.total()) ~~ El cambio en c se observa en ambos paneles, pero el append solo en p.
+S ~~ Orden de resolución de métodos ~~ class A:↵    def tag(self): return "A"↵class B(A):↵    def tag(self): return "B"+super().tag()↵class C(A):↵    def tag(self): return "C"+super().tag()↵class D(B,C): pass
+P ~~ obj=D() ~~ obj.tag() ~~ super sigue el MRO de D y pasa por B, C y A.
+T ~~ order=[cls.__name__ for cls in D.__mro__] ~~ order ~~ El orden lineal mantiene la clase base después de sus hijas.
+T ~~ class E(C,B): pass↵other=E() ~~ (other.tag(),obj.tag()) ~~ Invertir el orden directo cambia la prioridad.
+T ~~ pin=obj.tag↵C.tag=lambda self:"X" ~~ (pin(),other.tag(),A().tag()) ~~ La modificación de C corta su llamada a super.
+T ~~ C.tag=lambda self:"Y"+A.tag(self) ~~ (pin(),other.tag()) ~~ La llamada explícita a A salta lo que quedaba en el MRO.
+T ~~ kinds={t.__name__:t().tag() for t in (A,B,C,D,E)} ~~ (kinds, isinstance(other,B) and isinstance(other,C)) ~~ Cada resultado depende del tipo dinámico y no solo de la clase que escribió tag.
+S ~~ Composición con herencia múltiple y recalificación ~~ class Base:↵    def __init__(self,k,n): self.k=k; self.n=n↵    def score(self): return self.n↵class Offset(Base):↵    def score(self): return super().score()+2↵class Scale(Base):↵    def score(self): return super().score()*3↵class A(Offset,Scale): pass↵class B(Scale,Offset): pass↵rows=[A("x",2),B("y",2),Base("z",5)]
+T ~~ start=[(r.k,r.score()) for r in rows] ~~ start ~~ El orden de suma y multiplicación difiere entre A y B.
+T ~~ held=[r.score for r in rows]↵rows[0].n+=1 ~~ [f() for f in held] ~~ Los métodos ligados observan el n actual al invocarse.
+T ~~ class Panel:↵    def __init__(self,rows): self.rows=list(rows)↵    def top(self): return max(self.rows,key=lambda r:(r.score(),r.k))↵p=Panel(rows) ~~ (p.top().k,p.top().score()) ~~ Panel usa el contrato polimórfico score y desempata por nombre.
+T ~~ old=rows[1]↵rows[1]=Scale("q",7)↵p.rows[-1]=rows[1] ~~ ([o.k for o in rows],[o.k for o in p.rows],held[1].__self__ is old) ~~ Cambian referencias de las listas exteriores, no los objetos capturados.
+T ~~ Scale.score=lambda self:super(Scale,self).score()*2↵rank=sorted(p.rows,key=lambda r:(-r.score(),r.k)) ~~ [(o.k,o.score()) for o in rank] ~~ Cada subclase vuelve a recorrer su propio MRO con el factor actualizado.
+T ~~ totals={t.__name__:sum(o.score() for o in p.rows if isinstance(o,t)) for t in (Base,Offset,Scale)}↵pair=[(f.__self__.k,f()) for f in held] ~~ (totals,pair,p.top().k) ~~ Los filtros de tipo se solapan, y los métodos guardados consultan las implementaciones que aún invocan a super.
+@ ~~ 6.1
+S ~~ Rutas de resultados ~~ from pathlib import PurePosixPath as Path↵base = Path("lab/raw")↵files = ["m1.fa","m2.tsv","m3.fa.gz"]
+P ~~ paths = [base / f for f in files] ~~ [p.name for p in paths] ~~ El nombre es el último componente.
+T ~~ suffixes = [p.suffix for p in paths] ~~ suffixes ~~ suffix devuelve únicamente la última extensión.
+P ~~ stems = [p.stem for p in paths] ~~ stems ~~ stem quita la extensión final y conserva una extensión anterior.
+T ~~ clean = [p.with_suffix(".qc").name for p in paths if ".fa" in p.suffixes] ~~ clean ~~ Se filtra por todas las extensiones y solo se reemplaza la última.
+T ~~ table = {p.relative_to(base).as_posix():p.parent.parent.name for p in paths} ~~ table ~~ Se calcula el nombre relativo y se retroceden dos niveles para la etiqueta.
+S ~~ Fechas de captación ~~ from datetime import date,timedelta↵day=date(2024,2,27)↵waits=[0,2,4,8]
+P ~~ dates=[day+timedelta(days=n) for n in waits] ~~ [d.isoformat() for d in dates] ~~ El calendario incluye 29 de febrero en 2024.
+T ~~ lengths=[(d-day).days for d in dates] ~~ lengths ~~ Restar fechas conserva la distancia en días.
+P ~~ month={d.month for d in dates} ~~ sorted(month) ~~ Las fechas ocupan dos meses distintos.
+T ~~ intervals=[(b-a).days for a,b in zip(dates,dates[1:])] ~~ intervals ~~ Las dos listas desfasadas forman intervalos consecutivos.
+T ~~ flagged=[(d.day,g) for d,g in zip(dates[1:],intervals) if d.month!=day.month and g>1] ~~ flagged ~~ Los intervalos se asocian a sus fechas de llegada.
+S ~~ Argumentos de consola sin archivos ~~ import argparse↵from pathlib import PurePosixPath as Path↵p=argparse.ArgumentParser()↵p.add_argument("paths",nargs="+",type=Path)↵p.add_argument("--min",type=int,default=3)↵p.add_argument("--keep",action="append",default=[])↵a=p.parse_args(["d/m1.fa","d/m2.tsv","--keep","fa","--min","2","--keep","tsv"])
+P ~~ opts=(a.min,a.keep) ~~ opts ~~ append reúne todas las apariciones de keep.
+T ~~ accepted=[x for x in a.paths if x.suffix[1:] in a.keep] ~~ [x.as_posix() for x in accepted] ~~ El filtro retira el punto de la extensión.
+T ~~ by_stem={x.stem: len(x.stem)>=a.min for x in accepted} ~~ by_stem ~~ El umbral analiza el nombre sin extensión.
+T ~~ b=p.parse_args(["d/m3.fa","d/ctrl.tsv","--keep","tsv"]) ~~ (b.min,b.keep,[x.name for x in b.paths]) ~~ Una segunda ejecución obtiene sus argumentos propios.
+T ~~ both=set(x.parent for x in a.paths)&set(x.parent for x in b.paths) ~~ [x.as_posix() for x in sorted(both)] ~~ Se intersectan rutas de directorio, no nombres.
+T ~~ selected={x.stem:x.with_suffix(".qc").name for y in (a,b) for x in y.paths if x.parent in both and len(x.stem)>=y.min and x.suffix[1:] in y.keep} ~~ sorted(selected.items()) ~~ Cada fichero se evalúa con argumentos de su ejecución.
+S ~~ Selección de archivos por fecha, extensión y configuración ~~ import argparse↵from pathlib import PurePosixPath as Path↵from datetime import date,timedelta↵p=argparse.ArgumentParser()↵p.add_argument("--from",dest="day",type=date.fromisoformat,default="2024-02-28")↵p.add_argument("--window",type=int,default=3)↵p.add_argument("--ext",action="append",default=[])↵ns=p.parse_args(["--ext","fa","--ext","tsv"])↵raw=["2024-02-28/a.fa","2024-02-29/b.fa.gz","2024-03-01/c.tsv","2024-03-02/a.fa","2024-03-01/d.txt"]↵files=[Path("lab")/x for x in raw]
+T ~~ bounds=(ns.day,ns.day+timedelta(days=ns.window)) ~~ tuple(x.isoformat() for x in bounds) ~~ El valor por defecto textual se convierte mediante el tipo declarado.
+T ~~ valid=[x for x in files if bounds[0]<=date.fromisoformat(x.parent.name)<bounds[1]] ~~ [x.name for x in valid] ~~ La ventana incluye su inicio, cruza febrero bisiesto y excluye el final.
+T ~~ chosen=[x for x in valid if any(s[1:] in ns.ext for s in x.suffixes)] ~~ [x.as_posix() for x in chosen] ~~ La selección admite una extensión intermedia aunque termine en gz.
+T ~~ names=[(x.parent.name,x.with_suffix("").stem) for x in chosen] ~~ names ~~ Quitar la última extensión y volver a tomar stem puede quitar otra.
+T ~~ ordered=sorted(chosen,key=lambda x:(-date.fromisoformat(x.parent.name).toordinal(),len(x.suffixes),x.name))↵table={x.with_suffix("").stem:x.parent.name for x in ordered} ~~ list(table.items()) ~~ El resultado del diccionario hereda el orden de inserción del ranking.
+T ~~ rerun=p.parse_args(["--from","2024-02-29","--window","2","--ext","fa"])↵both=[x.name for x in ordered if (d:=date.fromisoformat(x.parent.name))>=rerun.day and (d-rerun.day).days<rerun.window and any(s[1:] in rerun.ext for s in x.suffixes)] ~~ (both,table,tuple(ns.ext)) ~~ Reevalúa la selección original con otro intervalo y extensiones, conservando el ranking anterior.
+@ ~~ 6.2
+S ~~ Tabla con comas en los comentarios ~~ import csv↵from io import StringIO↵raw='id,n,note\nm1,4,"a,b"\nm2,6,c\n'
+P ~~ reader=csv.reader(StringIO(raw))↵head=next(reader) ~~ head ~~ El iterador devuelve una lista por fila.
+T ~~ first=next(reader) ~~ (len(first),first[-1]) ~~ La coma dentro de las comillas no crea otro campo.
+P ~~ tail=list(reader) ~~ tail ~~ La materialización continúa después de la lectura previa.
+T ~~ records=list(csv.DictReader(StringIO(raw))) ~~ records[-1] ~~ Las claves proceden de la primera fila.
+T ~~ values={r["id"]:int(r["n"])+len(r["note"].split(",")) for r in records} ~~ values ~~ Cada conteo convertido se combina con partes del comentario.
+S ~~ Tablas con campos que faltan ~~ import csv↵from io import StringIO↵text="id\tn\tnote\nm1\t7\nm2\t5\t\nm3\t2\tok\textra\n"
+P ~~ rows=list(csv.DictReader(StringIO(text),delimiter="\t")) ~~ rows[0] ~~ Un campo ausente se completa con None.
+T ~~ absent=[r["id"] for r in rows if r["note"] is None] ~~ absent ~~ Un campo presente con texto vacío no es None.
+P ~~ empty=[r["id"] for r in rows if r["note"]==""] ~~ empty ~~ El valor vacío sigue siendo una cadena.
+T ~~ overflow=[(r["id"],r[None]) for r in rows if None in r] ~~ overflow ~~ Las columnas sobrantes se guardan bajo la clave restkey predeterminada.
+T ~~ packed={r["id"]:(int(r["n"]),r.get("note") or "n/d",len(r.get(None,[]))) for r in rows} ~~ packed ~~ Se muestran ambos estados de ausencia con una etiqueta y se cuentan extras.
+S ~~ Dos pasadas sobre el mismo CSV ~~ import csv↵from io import StringIO↵s=StringIO('id,n,note\nm1,4,"a\nb"\nm2,0,\nm3,7,ok\n')↵r=csv.DictReader(s)↵first=next(r)
+P ~~ physical=r.line_num ~~ (first["note"].splitlines(), physical) ~~ El campo entrecomillado ocupa dos líneas físicas pero una fila.
+T ~~ rest=list(r) ~~ ([row["id"] for row in rest],r.line_num) ~~ La cabecera y todo el archivo cuentan en line_num.
+T ~~ s.seek(0)↵plain=csv.reader(s)↵head=next(plain) ~~ (head,next(plain)[1:]) ~~ Reposicionar crea una segunda lectura desde la cabecera.
+T ~~ numbers={item[0]:int(item[1]) for item in plain if item[1]} ~~ numbers ~~ El iterador ya no incluye el primer registro.
+T ~~ output=StringIO()↵w=csv.writer(output,lineterminator="\n")↵w.writerow(["id","n"])↵w.writerows(numbers.items()) ~~ output.getvalue().splitlines() ~~ writer convierte enteros a campos de texto.
+T ~~ back=csv.DictReader(StringIO(output.getvalue()))↵selected=[(row["id"],int(row["n"])) for row in back if int(row["n"])>0] ~~ (selected, list(back)) ~~ La comprensión recorre todo el lector, incluso filas rechazadas.
+S ~~ Conciliación de tablas incompletas ~~ import csv↵from io import StringIO↵raw='id,count,note\nm1,4,"wet,\nlab"\nm2,0,\nm1,6,ok,extra\nm3\nm4,5,leaf\n'↵src=StringIO(raw)↵reader=csv.DictReader(src,restkey="_extra",restval="N/D")↵first=next(reader)↵line=reader.line_num
+T ~~ cache=[first,*reader] ~~ (line, reader.line_num, [row["id"] for row in cache]) ~~ Se distinguen líneas físicas de filas lógicas y se mantienen duplicados.
+T ~~ flags=[(r["id"],r["note"]== "", r["count"]=="N/D",len(r.get("_extra",[]))) for r in cache] ~~ flags ~~ Los campos vacíos, ausentes y adicionales se distinguen.
+T ~~ valid={r["id"]:(int(r["count"]),r["note"]) for r in cache if r["count"].isdigit()} ~~ valid ~~ El último registro válido por id sustituye al primero.
+T ~~ out=StringIO()↵writer=csv.DictWriter(out,["id","count"],extrasaction="ignore",lineterminator="\n")↵writer.writeheader()↵writer.writerows(r for r in cache if r["id"] in valid and r["count"].isdigit()) ~~ out.getvalue().splitlines() ~~ El filtro conserva filas duplicadas y el escritor ignora columnas ajenas.
+T ~~ out.seek(0)↵scan=csv.DictReader(out)↵tally={}↵for r in scan: tally[r["id"]]=tally.get(r["id"],0)+int(r["count"]) ~~ sorted(tally.items()) ~~ La segunda lectura agrega todos los duplicados guardados.
+T ~~ ranked=sorted((k,total-valid[k][0],len(valid[k][1])) for k,total in tally.items() if total)↵audit=[r["id"] for r in cache if r.get("_extra") or "\n" in r["note"]] ~~ (ranked,audit,scan.line_num) ~~ Compara la suma acumulada con el último registro y conserva dos motivos de auditoría.
+@ ~~ 6.3
+S ~~ JSON de medidas ~~ import json↵data={"id":"m1","length":7,"flags":[True,None,0]}↵wire=json.dumps(data,sort_keys=True)
+P ~~ obj=json.loads(wire) ~~ obj["flags"] ~~ JSON distingue booleano, nulo y cero al recuperar tipos.
+T ~~ obj["flags"].append("late") ~~ (len(obj["flags"]),len(data["flags"])) ~~ Deserializar crea objetos independientes.
+P ~~ saved = json.dumps(obj,separators=(",",":")) ~~ saved.count(",") ~~ El formato compacto no elimina separadores estructurales.
+T ~~ values={1:"a","1":"b",2:"c"}↵decoded=json.loads(json.dumps(values)) ~~ decoded ~~ Las claves numéricas pasan a texto y una clave repetida conserva su último valor.
+T ~~ typed=tuple(type(x).__name__ for x in json.loads(wire)["flags"]) ~~ (typed,obj["length"]==data["length"]) ~~ La copia modificada no altera el documento inicial.
+S ~~ Capturas y casos de prueba ~~ import json↵samples=[{"id":"a","vals":[2,0]},{"id":"b","vals":[]},{"id":"c","vals":[None,4]}]↵saved=json.dumps(samples)
+P ~~ nums=[v for r in samples for v in r["vals"] if v is not None] ~~ nums ~~ Un valor cero es un dato y se conserva.
+T ~~ clean=[(r["id"],sum(n for n in r["vals"] if n is not None)) for r in samples] ~~ clean ~~ Las listas vacías suman cero.
+P ~~ regenerated=json.loads(saved)↵regenerated[0]["vals"].append(3) ~~ (regenerated[0]["vals"],samples[0]["vals"]) ~~ Los objetos de una carga no comparten las listas originales.
+T ~~ checks={r["id"]:any(r["vals"]) for r in regenerated} ~~ checks ~~ any mide valor de verdad, no presencia de dato.
+T ~~ failed=[k for k,total in clean if total != sum(x or 0 for r in regenerated if r["id"]==k for x in r["vals"])] ~~ failed ~~ El caso inicial identifica qué resultado cambió.
+S ~~ Persistir estados intermedios ~~ import json↵from io import StringIO↵notes=[("m1",3),("m2",0),("m1",4)]↵stream=StringIO()↵obj={"counts":{k:n for k,n in notes},"original":notes}↵json.dump(obj,stream)
+P ~~ stream.seek(0)↵rec=json.load(stream) ~~ rec["counts"] ~~ El diccionario original ya había sobrescrito el duplicado.
+T ~~ kinds=[type(r).__name__ for r in rec["original"]] ~~ kinds ~~ JSON convierte tanto tuplas como listas en arreglos.
+T ~~ old=dict(rec["original"])↵rec["original"][0][1]+=5 ~~ (old,rec["original"][0]) ~~ old contenía valores escalares antes de la modificación.
+T ~~ corrected={k:sum(n for j,n in rec["original"] if j==k) for k in old} ~~ corrected ~~ Una segunda agregación conserva todos los valores registrados.
+T ~~ encoded=json.dumps(corrected,sort_keys=True)↵check=json.loads(encoded)==rec["counts"] ~~ (check,encoded.count(":")) ~~ Comparar estructuras revela diferencias que el formato no oculta.
+T ~~ trace=[(k, rec["counts"].get(k), v) for k,v in corrected.items() if rec["counts"].get(k)!=v] ~~ (trace, [r[1] for r in notes]) ~~ La auditoría vuelve al original para distinguir modificaciones y pérdidas.
+S ~~ Migración de un esquema con verificación de ida y vuelta ~~ import json↵source='{"rows":[["m1",0],["m2",null],["m1",3],["m3","4"],["m4",false],["m2",2]],"version":1}'↵data=json.loads(source)↵def normalize(v):↵    if type(v) is bool or v is None: return None↵    return int(v)↵valid=[(k,normalize(v)) for k,v in data["rows"]]↵history={}
+T ~~ for k,v in valid: history.setdefault(k,[]).append(v) ~~ history ~~ Se conserva cada observación, incluidos ceros y ausencias.
+T ~~ totals={k:sum(n for n in ns if n is not None) for k,ns in history.items() if any(n is not None for n in ns)} ~~ totals ~~ Se descartan grupos sin valor válido, incluso si una suma vacía daría cero.
+T ~~ updated={"version":2,"rows":sorted(totals.items()),"missing":[k for k in history if k not in totals]}↵wire=json.dumps(updated) ~~ json.loads(wire)["missing"] ~~ Los identificadores omitidos se almacenan explícitamente.
+T ~~ loaded=json.loads(wire)↵same=(updated["rows"]==loaded["rows"],dict(updated["rows"])==dict(loaded["rows"])) ~~ same ~~ Las filas cambian de tupla a lista, pero los diccionarios reconstruidos coinciden.
+T ~~ tail={k:next((n for n in reversed(ns) if n is not None),None) for k,ns in history.items()} ~~ sorted((k,v) for k,v in tail.items() if v is not None) ~~ Se conserva la última observación válida de cada historial.
+T ~~ audited=[(k,n-tail[k],history[k].count(None)) for k,n in loaded["rows"]]↵expected={k for k,ns in history.items() if all(n is None for n in ns)} ~~ (audited, sorted(expected ^ set(loaded["missing"])), data["version"]) ~~ Comprueba totales, ausencias y que la versión de entrada permaneció intacta.
+@ ~~ 7.1
+S ~~ Validar identificadores ~~ import re↵names=["m12","m9","x12","m120","m3a"]
+P ~~ exact=[s for s in names if re.fullmatch(r"m\d{2}",s)] ~~ exact ~~ Se exigen dos dígitos y coincidencia completa.
+T ~~ initial=[s for s in names if re.match(r"m\d+",s)] ~~ initial ~~ match solo comprueba el inicio.
+P ~~ digits=[re.findall(r"\d+",s)[0] for s in initial] ~~ digits ~~ El cuantificador recoge toda la racha de dígitos.
+T ~~ ends=[s for s in names if re.search(r"[29]$",s)] ~~ ends ~~ La clase final acepta solo 2 o 9 al final.
+T ~~ unique=sorted(set(initial)&set(ends)-set(exact)) ~~ unique ~~ Combina pertenencia al inicio y final después de excluir coincidencias exactas.
+S ~~ Clases, rangos y límites ~~ import re↵samples=["AC","ATG","TNA","GGG","CGT","A"]
+P ~~ valid=[x for x in samples if re.fullmatch("[ACGT]{2,3}",x)] ~~ valid ~~ La clase admite entre dos y tres símbolos canónicos.
+T ~~ edges=[x for x in valid if re.fullmatch("[AG].*[CT]",x)] ~~ edges ~~ .* admite interior vacío, pero los extremos son obligatorios.
+P ~~ pairs=[(s,re.findall("[CG]{1,2}",s)) for s in valid] ~~ pairs ~~ El patrón consume hasta dos caracteres de clase en cada coincidencia.
+T ~~ whole=[(s,m.span()) for s in samples if (m:=re.search(r"[^ACGT]",s))] ~~ whole ~~ La clase negada identifica símbolos fuera del alfabeto.
+T ~~ totals={s:sum(len(x) for x in groups) for s,groups in pairs if s not in edges} ~~ totals ~~ La suma de coincidencias no solapadas se aplica tras el filtro de extremos.
+S ~~ Cuantificadores y solapamientos ~~ import re↵rows=["AAAGG","AAAAA","GAA","AACAA"]↵greedy=re.compile("A{2,3}")↵lazy=re.compile("A{2,3}?")↵over=re.compile("(?=(AA))")
+P ~~ first=[greedy.findall(s) for s in rows] ~~ first ~~ Las coincidencias consumen hasta tres A y no se solapan.
+T ~~ second=[lazy.findall(s) for s in rows] ~~ second ~~ La forma mínima intenta dos A antes de ampliar.
+T ~~ third=[over.findall(s) for s in rows] ~~ [len(xs) for xs in third] ~~ La anticipación no consume caracteres y permite solapamiento.
+T ~~ discord=[(s,len(a),len(b)) for s,a,b in zip(rows,first,second) if a!=b] ~~ discord ~~ Se compara la forma de los resultados, incluso cuando su número coincide.
+T ~~ span={s:[m.start() for m in over.finditer(s)] for s in rows} ~~ span ~~ Las posiciones de coincidencias vacías son las de inicio del grupo.
+T ~~ score=[(s,len(is_),sum(is_)) for s,is_ in sorted(span.items()) if re.search(r"^A.*A$",s) and is_] ~~ score ~~ Filtra anclas y resume coordenadas solapadas.
+S ~~ Patrones que compiten por la misma entrada ~~ import re↵data=["AAATCCA","TTACGT","AACNA","CGAAAA","ACA","AANAA"]↵core=re.compile(r"[ACGT]{3,6}")↵greedy=re.compile(r"A{1,3}[CT]?")↵lazy=re.compile(r"A{1,3}?[CT]?")↵window=re.compile(r"(?=(A[ACGT]A))")
+T ~~ accepted=[s for s in data if core.fullmatch(s)] ~~ accepted ~~ Se descartan N y longitudes fuera del intervalo.
+T ~~ readings={s:(greedy.findall(s),lazy.findall(s)) for s in accepted} ~~ readings ~~ La versión mínima acepta una A, la voraz prefiere consumir hasta tres.
+T ~~ hits={s:[(m.start(),m.group(1)) for m in window.finditer(s)] for s in data} ~~ [(s,len(v)) for s,v in hits.items()] ~~ La búsqueda por ventanas puede encontrar coincidencias dentro de entradas no válidas completas.
+T ~~ ranked=sorted(accepted,key=lambda s:(-len(hits[s]),sum(map(len,readings[s][0])),s)) ~~ ranked ~~ El ranking combina solapamientos, consumo voraz y desempate alfabético.
+T ~~ delta={s:len(readings[s][1])-len(readings[s][0]) for s in ranked if re.search(r"[CT]A+$",s)} ~~ delta ~~ El ancla final filtra un contexto antes de comparar sus recuentos.
+T ~~ audit=[(s,d,sum(i for i,_ in hits[s]),int(bool(re.search(r"^A{2,}",s)))) for s,d in delta.items()]↵outside=[(s,len(v)) for s,v in hits.items() if s not in readings and v] ~~ (audit,outside) ~~ Cruza ranking local, extremos, posiciones y coincidencias válidas dentro de registros rechazados.
+@ ~~ 7.2
+S ~~ Convertir grupos en coordenadas ~~ import re↵msg="nota m12:07 / m4:3"↵pat=re.compile(r"(?P<id>m\d+):(?P<n>\d+)")
+P ~~ m=pat.search(msg) ~~ m.groups() ~~ Los dos grupos excluyen el separador.
+T ~~ d=m.groupdict() ~~ (d["id"],int(d["n"])) ~~ El texto conserva ceros hasta convertirse.
+P ~~ pos=m.span("n") ~~ (pos,msg[slice(*pos)]) ~~ span permite recuperar la región original.
+T ~~ hits=list(pat.finditer(msg)) ~~ [(x.group("id"),x.start()) for x in hits] ~~ finditer devuelve coordenadas por coincidencia.
+T ~~ ranks=[(x.end()-x.start(),int(x.group("n"))) for x in hits if x.start("n")>x.start("id")] ~~ ranks ~~ Se comparan posiciones relativas y se derivan longitud y valor.
+S ~~ Opcionales y referencias ~~ import re↵pat=re.compile(r"(?P<id>[A-Z]\d+)(?:/(?P<n>\d+))?")↵rows=["A7/02","B4","xxC5/4","A1/"]
+P ~~ records=[pat.search(x).groups() for x in rows] ~~ records ~~ search encuentra grupos opcionales aunque no cubra todo el texto.
+T ~~ whole=[m.group(0) for x in rows if (m:=pat.fullmatch(x))] ~~ whole ~~ fullmatch rechaza prefijos y barras sobrantes.
+P ~~ d=[pat.search(x).groupdict(default="0") for x in rows] ~~ d ~~ groupdict usa el valor por defecto cuando no se capturó un grupo.
+T ~~ values=[(o["id"],int(o["n"])) for o in d if o["id"][0]!="C"] ~~ values ~~ Se filtra por prefijo y se interpreta el número ya completado.
+T ~~ empty=[(x,pat.search(x).span("n")) for x in rows if pat.search(x).group("n") is None] ~~ empty ~~ El span de un grupo ausente es (-1,-1).
+S ~~ Capturas solapadas y posiciones ~~ import re↵text="ACACATAC"↵p=re.compile(r"(?=(?P<pair>A[CT]A))")↵hits=list(p.finditer(text))↵ranges=[m.span("pair") for m in hits]
+P ~~ positions=[(m.start(),m.end()) for m in hits] ~~ positions ~~ El match exterior es vacío por el lookahead.
+T ~~ captures=[text[a:b] for a,b in ranges] ~~ captures ~~ El grupo interno sí captura los tres símbolos.
+T ~~ last={m.group("pair"):m.start("pair") for m in hits} ~~ last ~~ Las capturas repetidas conservan el último inicio.
+T ~~ filtered=[(a,b) for a,b in ranges if b<=len(text)-1] ~~ filtered ~~ Los extremos son exclusivos y se compara con el límite elegido.
+T ~~ by_mid=[(s[1],a) for s,(a,b) in zip(captures,ranges)] ~~ by_mid ~~ Se asocia el símbolo central a la posición del grupo.
+T ~~ audit={key:tuple(a for c,a in by_mid if c==key and a in last.values()) for key in sorted({c for c,_ in by_mid})} ~~ audit ~~ Solo se mantienen inicios que sobreviven a la sobrescritura por captura.
+S ~~ Grupos alternativos, referencias y posiciones cruzadas ~~ import re↵raw="m12=AC/3 m2=GT m12=TA/7 @m3=GG/0 m7=AC/2"↵p=re.compile(r"(?P<id>m\d+)=(?P<seq>[ACGT]+)(?:/(?P<n>\d+))?")↵ms=list(p.finditer(raw))↵ids=[m.group("id") for m in ms]
+T ~~ records=[(m.group("id"),int(m.group("n") or 0),m.span("seq")) for m in ms] ~~ records ~~ El número ausente toma cero sin modificar las coordenadas del texto.
+T ~~ clean=[m for m in ms if m.start()==0 or raw[m.start()-1]!="@"] ~~ [m.group(0) for m in clean] ~~ La selección examina el carácter inmediatamente anterior al match.
+T ~~ latest={m.group("id"):(m.group("seq"),m.span("n")) for m in clean} ~~ latest ~~ El último id válido gana y conserva el span de su grupo opcional.
+T ~~ overloaded={s:sum(record[1] for record,m in zip(records,ms) if m in clean and m.group("seq")==s) for s,_ in latest.values()} ~~ overloaded ~~ Se suman todas las coincidencias aceptadas de secuencias presentes en latest.
+T ~~ by_value=sorted(latest,key=lambda i:(-overloaded[latest[i][0]],latest[i][1],i)) ~~ by_value ~~ Se combinan agregación por secuencia y desempate por coordenadas del número.
+T ~~ audit=[(i,ids.count(i),overloaded[s],raw[a:b] if a>=0 else "-") for i in by_value for s,(a,b) in [latest[i]]] ~~ (audit, [m.group("id") for m in ms if m not in clean]) ~~ Vuelve a unir estados originales y filtrados con el valor recuperado por span.
+@ ~~ 7.3
+S ~~ Cabeceras de una tabla de secuencias ~~ import re↵text=">m1 oeste\nAC\n>m2 centro\nGT\n>m3\n"
+P ~~ heads=re.findall(r"^>(\w+)",text,re.M) ~~ heads ~~ MULTILINE activa el ancla al inicio de cada línea.
+T ~~ basic=re.findall(r"^>(\w+)",text) ~~ basic ~~ Sin la bandera solo coincide el inicio del texto.
+P ~~ clean=re.sub(r"^>","id:",text,flags=re.M) ~~ clean.splitlines()[::2] ~~ Se transforman cabeceras manteniendo las otras líneas.
+T ~~ align=re.findall(r"^id:(\w+)\s?([^\n]*)",clean,re.M) ~~ align ~~ El segundo grupo captura la descripción opcional sin absorber otra línea.
+T ~~ labels=[k+":"+d[:2] for k,d in align if d] ~~ labels ~~ Se descartan descripciones vacías y se recorta cada etiqueta.
+S ~~ Delimitadores voraces ~~ import re↵s="<m1>AC</m1><m2>GT</m2>"↵base=r"<[^>]+>"
+P ~~ tags=re.findall(base,s) ~~ tags ~~ La clase negada termina antes del cierre de cada etiqueta.
+T ~~ big=re.search(r"<.+>",s).group() ~~ len(big) ~~ La búsqueda voraz alcanza el último delimitador.
+P ~~ small=re.findall(r"<.+?>",s) ~~ small == tags ~~ En este caso ambos patrones separan etiquetas individuales.
+T ~~ content=re.findall(r"<(m\d+)>(.*?)</\1>",s) ~~ content ~~ La referencia exige que el cierre repita el identificador de apertura.
+T ~~ norm=re.sub(r"<(m\d+)>(.*?)</\1>",lambda m:m[1]+":"+m[2].lower()+";",s) ~~ norm ~~ El reemplazo usa capturas y conserva separadores inteligibles.
+S ~~ Sustituciones sobre texto de varias líneas ~~ import re↵s=">m1 [north]\nA C\n>m12 [south]\n G\tT\n>m3\n"↵head=re.compile(r"^>(m\d+)(?: \[([^\]]+)\])?$",re.M)↵ms=list(head.finditer(s))
+P ~~ labels=[x.groups() for x in ms] ~~ labels ~~ El grupo regional es opcional, el ancla excluye secuencias.
+T ~~ inner=re.sub(r"[ \t]+","",s) ~~ inner.splitlines() ~~ Solo se borran espacios y tabulaciones, no saltos de línea.
+T ~~ tagged=head.sub(lambda m:"@"+m[1]+":"+str(m[2] or "none"),s) ~~ tagged.splitlines()[::2] ~~ El reemplazo conserva las posiciones de línea.
+T ~~ bounds=[m.end() for m in ms]↵starts=[m.start() for m in ms[1:]]+[len(s)] ~~ [s[a:b].strip() for a,b in zip(bounds,starts)] ~~ Se recortan solo los bloques entre cabeceras sucesivas.
+T ~~ norm=[re.sub(r"\s+","",s[a:b]) for a,b in zip(bounds,starts)] ~~ norm ~~ Elimina también saltos dentro de cada bloque independiente.
+T ~~ audit={m[1]:(m[2] or "-", chunk.count("G")) for m,chunk in zip(ms,norm) if chunk} ~~ sorted(audit.items()) ~~ Une región, conteo y filtro de registros vacíos.
+S ~~ Redacción y extracción en un informe multirregistro ~~ import re↵raw=">m3 [A]\nAC / GT\n>m8\nCC\n>m3 [B]\nA A\n>m9 [B]\nT\n"↵head=re.compile(r"^>(m\d+)(?: \[([A-Z])\])?$",re.M)↵matches=list(head.finditer(raw))↵blocks=[raw[m.end():b].strip() for m,b in zip(matches,[x.start() for x in matches[1:]]+[len(raw)])]
+T ~~ normalized=[re.sub(r"[^ACGT]","",b) for b in blocks] ~~ normalized ~~ Cada bloque pierde ruido y conserva su contenido de datos.
+T ~~ tagged,n=head.subn(lambda m:"@"+m.group(1)+":"+(m.group(2) or "?"),raw) ~~ (n, re.findall(r"^@([^\n]+)",tagged,re.M)) ~~ subn informa el número de cabeceras transformadas.
+T ~~ picked=[(m[1],m[2],s) for m,s in zip(matches,normalized) if len(s)>=2] ~~ picked ~~ Se excluyen secuencias demasiado cortas antes de indexar.
+T ~~ winners={k:(r,s) for k,r,s in picked if r is not None} ~~ winners ~~ Al construir el mapa, el m3 posterior sustituye al anterior.
+T ~~ region=sorted({r for _,r,_ in picked if r})↵count={r:sum(s.count("A") for _,group,s in picked if group==r) for r in region} ~~ sorted(count.items()) ~~ La agregación por región se hace sobre todas las filas, no solo el último identificador.
+T ~~ audit=[(k,r,re.sub(r"(A)\1+",r"\1",s),count[r],sum(m[1]==k for m in matches)) for k,(r,s) in sorted(winners.items())] ~~ (audit,n-len(picked),len(re.findall(r"^>.*?$",raw,re.M))) ~~ Combina sustituciones con grupos, historial de duplicados y dos recuentos distintos de registros.
+@ ~~ 8.1
+S ~~ Entidades en una ficha ~~ from html import unescape,escape↵raw=["A &amp; B","x &lt; 4","m&#49;"]
+P ~~ clean=[unescape(x) for x in raw] ~~ clean ~~ Las entidades se decodifican a sus caracteres correspondientes.
+T ~~ echoed=[escape(x) for x in clean] ~~ echoed ~~ El escape vuelve a proteger ampersand y menor; no recrea todas las grafías originales.
+P ~~ compare=[a==b for a,b in zip(raw,echoed)] ~~ compare ~~ La entidad numérica equivalente no se genera en el escape.
+T ~~ parity=[len(a)-len(b) for a,b in zip(raw,clean)] ~~ parity ~~ El tamaño textual cambia según cómo se escriba cada entidad.
+T ~~ tagged=["<td>"+escape(x)+"</td>" for x in clean if "&" not in x] ~~ tagged ~~ Se filtra por texto ya decodificado antes de reconstruir celdas.
+S ~~ Colectar enlaces de un informe ~~ from html.parser import HTMLParser↵class Links(HTMLParser):↵    def __init__(self): super().__init__(); self.h=[]; self.d=[]↵    def handle_starttag(self,t,a):↵        if t=="a": self.h.append(dict(a).get("href"))↵    def handle_data(self,d): self.d.append(d)↵p=Links()
+P ~~ p.feed('<a href="/m1">AC</a>') ~~ p.h ~~ El href se extrae de los atributos de apertura.
+T ~~ p.feed('<a id="m2">G<b>T</b></a>') ~~ p.d ~~ El contenido anidado llega en eventos separados.
+P ~~ paths=[x for x in p.h if x] ~~ paths ~~ Un enlace sin href produce None.
+T ~~ p.feed('<p>M &amp; N</p><a href="/m3">T</a>') ~~ (p.d[-2:],p.h[-1]) ~~ El parser decodifica entidades en eventos de datos.
+T ~~ keys=[(i,h) for i,h in enumerate(p.h) if h and ("m" in h)] ~~ (keys, "".join(p.d)) ~~ Los índices de enlaces cuentan aperturas, no fragmentos.
+S ~~ Seguir celdas anidadas ~~ from html.parser import HTMLParser↵class Cells(HTMLParser):↵    def __init__(self): super().__init__(); self.depth=0; self.a=[]; self.cells=[]↵    def handle_starttag(self,t,attrs):↵        if t=="td": self.depth+=1; self.a=[]↵    def handle_data(self,d):↵        if self.depth: self.a.append(d)↵    def handle_endtag(self,t):↵        if t=="td": self.depth-=1; self.cells.append("".join(self.a).strip())↵p=Cells(); p.feed('<tr><td> C<b>G</b> </td><td>0</td></tr>')
+P ~~ basic=p.cells[:] ~~ basic ~~ Se acumulan datos aunque haya etiquetas dentro de una celda.
+T ~~ p.feed('<tr><td></td><td data-q="3">M&amp;N</td></tr>') ~~ p.cells ~~ Una celda vacía sigue siendo un registro.
+T ~~ nonempty=[(i,len(c)) for i,c in enumerate(p.cells) if c] ~~ nonempty ~~ El índice se calcula antes de filtrar.
+T ~~ numeric=[(i,int(c)) for i,c in enumerate(p.cells) if c.isdigit()] ~~ numeric ~~ Texto cero se distingue de una celda sin contenido.
+T ~~ before=len(p.cells)↵p.feed("<td>AC") ~~ (before,len(p.cells),p.depth) ~~ La celda abierta todavía no se ha emitido.
+T ~~ p.feed("<b>TA</b></td>")↵total=sum(n for i,n in nonempty)+len(p.cells[-1]) ~~ (p.cells[-1],total,p.depth) ~~ feed continúa el estado del parser entre bloques de datos.
+S ~~ Tabla HTML por fragmentos con atributos y cierres ~~ from html.parser import HTMLParser↵class Table(HTMLParser):↵    def __init__(self): super().__init__(); self.active=None; self.buf=[]; self.out=[]↵    def handle_starttag(self,t,a):↵        if t=="td": self.active=dict(a).get("data-id",""); self.buf=[]↵    def handle_data(self,d):↵        if self.active is not None: self.buf.append(d)↵    def handle_endtag(self,t):↵        if t=="td" and self.active is not None:↵            self.out.append((self.active,"".join(self.buf).strip())); self.active=None↵p=Table(); blocks=['<td data-id="m1">A &amp;',' B</td><td><b>0</b>','</td><td data-id="m2"><b>C</b>G</td>','<td data-id="m1">T','A</td>']
+T ~~ p.feed(blocks[0])↵a=(p.active,len(p.out)) ~~ a ~~ La primera celda aún no se cierra; el identificador ya quedó activo.
+T ~~ p.feed(blocks[1])↵b=(p.out[:],p.active) ~~ b ~~ Se completa la entidad y empieza otra celda con identificador vacío.
+T ~~ p.feed(blocks[2])↵c={k:v for k,v in p.out if k} ~~ c ~~ Se filtra la celda anónima y se pega texto de nodos anidados.
+T ~~ p.feed(blocks[3])↵before=tuple(p.out) ~~ (before,p.active) ~~ La nueva celda m1 no se publica antes de cerrar.
+T ~~ p.feed(blocks[4])↵p.close()↵latest=dict(p.out) ~~ latest ~~ El último m1 sobrescribe la ficha anterior al convertir a mapa.
+T ~~ audit=[(k,len(v),v.count("&"),sum(r==k for r,_ in before)) for k,v in sorted(latest.items())] ~~ (audit,b[0],p.active is None) ~~ Contrasta el último dato con capturas previas y confirma que no quedan celdas abiertas.
+@ ~~ 8.2
+S ~~ Un árbol de lecturas ~~ from xml.etree import ElementTree as ET↵x=ET.fromstring('<batch id="b1"><read id="m1">AC</read><read id="m2">GT</read></batch>')
+P ~~ names=[e.tag for e in x] ~~ names ~~ Iterar la raíz recorre hijos directos.
+T ~~ first=x.find("read") ~~ (first.get("id"),first.text) ~~ find devuelve el primero.
+P ~~ values={e.get("id"):e.text for e in x.findall("read")} ~~ values ~~ Los atributos y el texto se consultan por caminos distintos.
+T ~~ x.remove(first) ~~ (len(x),first.text) ~~ Retirar un hijo no destruye una referencia a ese elemento.
+T ~~ frozen=ET.fromstring(ET.tostring(x))↵x.find("read").text="AA" ~~ (frozen.findtext("read"),x.findtext("read")) ~~ Serializar y cargar crea un segundo árbol independiente.
+S ~~ Atributos, espacios y descendientes ~~ from xml.etree import ElementTree as ET↵r=ET.fromstring('<r><group k="a"><read id="m1"> A </read></group><read id="m2"/><group k="b"><read id="m3">CG</read></group></r>')
+P ~~ direct=r.findall("read") ~~ [n.get("id") for n in direct] ~~ La ruta simple selecciona hijos directos.
+T ~~ all_nodes=r.findall(".//read") ~~ [n.get("id") for n in all_nodes] ~~ .// incluye descendientes anidados en orden de documento.
+P ~~ lengths={n.get("id"):len((n.text or "").strip()) for n in all_nodes} ~~ lengths ~~ Se distingue None del texto con espacios, y luego se normaliza.
+T ~~ parents={g.get("k"):g.findtext("read","?").strip() for g in r.findall("group")} ~~ parents ~~ La lectura relativa a cada grupo conserva su etiqueta.
+T ~~ nonempty={k:n for k,n in lengths.items() if n and k not in {d.get("id") for d in direct}} ~~ list(nonempty.items()) ~~ Se descartan nodos directos y textos vacíos.
+S ~~ Espacios de nombres y texto mixto ~~ from xml.etree import ElementTree as ET↵doc='<r xmlns="urn:lab"><x id="m1">A<b>C</b>G</x><x id="m2"><b>T</b>A</x><y><x id="m3">CC</x></y></r>'↵root=ET.fromstring(doc)↵ns={"l":"urn:lab"}↵rows=root.findall(".//l:x",ns)
+P ~~ found=root.find("x") ~~ (found is None, rows[0].tag) ~~ Las etiquetas calificadas incluyen el URI.
+T ~~ texts=[(r.text, r.find("l:b",ns).tail if r.find("l:b",ns) is not None else None) for r in rows] ~~ texts ~~ text precede hijos; tail sigue al elemento.
+T ~~ values=["".join(r.itertext()) for r in rows] ~~ values ~~ itertext reúne texto y colas en orden.
+T ~~ rows[0].find("l:b",ns).tail="TT" ~~ ("".join(rows[0].itertext()),values[0]) ~~ La cadena guardada no se actualiza al mutar el árbol.
+T ~~ direct=root.findall("l:x",ns)↵info={r.get("id"):len("".join(r.itertext())) for r in direct} ~~ info ~~ La ruta relativa selecciona solo x hijos de la raíz.
+T ~~ archived={r.get("id"):len(old) for r,old in zip(rows,values)} ~~ sorted((k,n-archived[k]) for k,n in info.items()) ~~ La diferencia compara dos instantáneas de la misma identidad.
+S ~~ Árbol XML con nombres cualificados y reconciliación ~~ from xml.etree import ElementTree as ET↵data='<r xmlns="urn:lab"><g k="p"><x id="m1">A<b>C</b>G</x><x id="m2"/></g><x id="m1">TT</x><g k="q"><x id="m3"> C </x></g></r>'↵r=ET.fromstring(data)↵ns={"v":"urn:lab"}↵rows=r.findall(".//v:x",ns)↵origin=[(e.get("id"),"".join(e.itertext()).strip()) for e in rows]
+T ~~ local=r.findall("v:x",ns) ~~ (origin,[x.get("id") for x in local]) ~~ Los grupos anidados aparecen en rows y no en local.
+T ~~ grid={g.get("k"):[(e.get("id"),e.text) for e in g.findall("v:x",ns)] for g in r.findall("v:g",ns)} ~~ grid ~~ El método text no incorpora texto de descendientes.
+T ~~ b=rows[0].find("v:b",ns)↵b.text="TT"; b.tail="A"↵rows[1].text="0" ~~ ["".join(e.itertext()).strip() for e in rows] ~~ Se recomponen tres tramos y se crea un valor no vacío en m2.
+T ~~ copied=ET.fromstring(ET.tostring(r))↵r.remove(local[0]) ~~ (len(copied.findall(".//v:x",ns)),len(r.findall(".//v:x",ns)),local[0].text) ~~ La copia serializada y la referencia suelta sobreviven a la eliminación.
+T ~~ latest={e.get("id"):"".join(e.itertext()).strip() for e in r.findall(".//v:x",ns)}↵prev=dict(origin) ~~ latest ~~ Al retirar el nodo directo m1, la última coincidencia efectiva pasa a ser la anidada.
+T ~~ report=[(k,latest[k],len(latest[k])-len(prev[k]),sum(e.get("id")==k for e in copied.findall(".//v:x",ns))) for k in sorted(latest)] ~~ (report,len(list(b.itertext())),list(grid)) ~~ Compara el árbol actual, las capturas antiguas, la copia y el subelemento editado.
+@ ~~ 8.3
+S ~~ Eventos de apertura y cierre ~~ from xml.etree.ElementTree import iterparse↵from io import StringIO↵raw="<r><g><x>AC</x></g><x>GT</x></r>"
+P ~~ end=list(iterparse(StringIO(raw))) ~~ [e.tag for _,e in end] ~~ end emite hijos antes de sus padres.
+T ~~ start=list(iterparse(StringIO(raw),events=("start",))) ~~ [e.tag for _,e in start] ~~ start visita la raíz antes del contenido.
+P ~~ items=[(e.tag,e.text) for _,e in end if e.tag=="x"] ~~ items ~~ Al cierre está disponible el texto de cada x.
+T ~~ graph=[(e.tag,len(e)) for _,e in end if len(e)] ~~ graph ~~ Al final cada padre tiene todos sus hijos.
+T ~~ combined=[(a.tag,len(b)) for (_,a),(_,b) in zip(start,end) if a.tag!=b.tag] ~~ combined ~~ Los dos órdenes se alinean solo por índice.
+S ~~ Limpiar después de copiar ~~ from xml.etree.ElementTree import iterparse↵from io import StringIO↵raw='<r><x id="m1">AC</x><x id="m2">G</x></r>'↵found=[]; nodes=[]
+P ~~ for _,e in iterparse(StringIO(raw)):↵    if e.tag=="x": found.append((e.get("id"),e.text)); nodes.append(e); e.clear() ~~ found ~~ Se guardan los datos antes de modificar el elemento.
+T ~~ cleared=[(e.tag,e.text,e.attrib) for e in nodes] ~~ cleared ~~ clear conserva la etiqueta, pero borra atributos y texto.
+P ~~ count=sum(len(x) for _, x in found) ~~ count ~~ Los valores copiados ya no dependen de nodos vaciados.
+T ~~ total=[(e.tag,len(e)) for _,e in iterparse(StringIO(raw)) if e.tag=="r"] ~~ total ~~ Una segunda lectura reconstruye los hijos desde el texto original.
+T ~~ p=dict(found)↵audit=[(k,len(v),nodes[i].get("id")) for i,(k,v) in enumerate(p.items())] ~~ audit ~~ El historial conserva identificadores que ahora faltan en los nodos.
+S ~~ Profundidad y eventos anidados ~~ from xml.etree.ElementTree import iterparse↵from io import StringIO↵s='<r><g id="a"><x>AC</x><x>G</x></g><g id="b"><x>T</x></g></r>'↵stack=[]; rows=[]; seen=[]↵for kind,n in iterparse(StringIO(s),events=("start","end")):↵    if kind=="start": stack.append(n)↵    else:↵        if n.tag=="x": rows.append((stack[-2].get("id"),n.text,len(stack))); n.clear()↵        if n.tag=="g": seen.append((n.get("id"),len(n),sum(c.text is None for c in n)))↵        stack.pop()
+P ~~ ids=[r[0] for r in rows] ~~ (ids,seen) ~~ Los hijos vaciados siguen presentes en el padre.
+T ~~ by={k: "".join(v for i,v,_ in rows if i==k) for k in set(ids)} ~~ sorted(by.items()) ~~ Se reconstruye el texto desde datos capturados.
+T ~~ depths={k:max(d for i,_,d in rows if i==k) for k in by} ~~ sorted(depths.items()) ~~ La pila mide profundidad antes de retirar el nodo.
+T ~~ grouped=[(k,len(by[k]),blank) for k,_,blank in seen] ~~ grouped ~~ El número de caracteres y el número de nodos limpios describen cosas distintas.
+T ~~ stream=iterparse(StringIO(s))↵first=next(stream)[1].tag↵tail=[n.tag for _,n in stream] ~~ (first,tail) ~~ Consumir un evento retira solo ese elemento del iterador.
+T ~~ missing=[(k,n,c) for k,n,c in seen if sum(i==k for i in ids)==c] ~~ (missing, tail.count("x"), stack) ~~ Se contrasta el registro de hijos con los eventos y el vaciado de la pila.
+S ~~ Captura incremental con nodos liberados ~~ from xml.etree.ElementTree import iterparse↵from io import StringIO↵raw='<r><g id="a"><x id="m1">AC</x><x id="m2"/></g><g id="b"><x id="m1">T</x><x id="m3">GG</x></g></r>'↵stack=[]; keep=[]; groups=[]↵for event,e in iterparse(StringIO(raw),events=("start","end")):↵    if event=="start": stack.append(e)↵    else:↵        if e.tag=="x": keep.append((stack[-2].get("id"),e.get("id"),e.text or "")); e.clear()↵        if e.tag=="g": groups.append((e.get("id"),len(e),sum(n.get("id") is None for n in e))); e.clear()↵        stack.pop()
+T ~~ counts=[(g,k,len(s)) for g,k,s in keep] ~~ (counts,groups) ~~ Al limpiar los x, los grupos conservan hijos desprovistos de atributos.
+T ~~ latest={k:(g,s) for g,k,s in keep if s} ~~ latest ~~ La captura más reciente y no vacía gana por id.
+T ~~ coverage={g:sum(len(s) for k,s in latest.values() if k==g) for g,_,_ in groups} ~~ coverage ~~ El grupo a pierde un elemento cuyo id gana en b.
+T ~~ events=list(iterparse(StringIO(raw),events=("start","end")))↵early=[(k,e.tag) for k,e in events if e.tag=="g"] ~~ early ~~ La segunda lectura enumera un inicio y un fin por grupo.
+T ~~ closes=[(e.get("id"),sum(len(n.text or "") for n in e)) for t,e in events if t=="end" and e.tag=="g"] ~~ closes ~~ Como este árbol no se limpia, los grupos todavía ven el texto original.
+T ~~ gap=[(g,n-coverage[g],count) for (g,n),(_,_,count) in zip(closes,groups)] ~~ (gap,sorted((k,g,s) for k,(g,s) in latest.items()),len(stack)) ~~ Separa los datos por evento original de la cobertura después de resolver duplicados.
+@ ~~ 9.1
+S ~~ Anatomía de un enlace ~~ from urllib.parse import urlsplit, parse_qs↵url="https://example.org:8080/lab/m1?id=a&id=b#plot"↵parts=urlsplit(url)
+P ~~ basic=(parts.scheme,parts.path) ~~ basic ~~ El esquema y la ruta se extraen por separado.
+T ~~ net=(parts.netloc,parts.hostname,parts.port) ~~ net ~~ netloc conserva el puerto mientras hostname no.
+P ~~ query=parse_qs(parts.query) ~~ query ~~ Los valores de claves repetidas quedan en listas.
+T ~~ cleaned=parts._replace(fragment="").geturl() ~~ cleaned.endswith("#plot") ~~ Al quitar el fragmento desaparece también su separador.
+T ~~ state=(len(query["id"]),parts.fragment,cleaned.split("?")[0]) ~~ state ~~ Se combinan los componentes sin confundir consulta con fragmento.
+S ~~ Enlaces relativos y codificación ~~ from urllib.parse import urljoin,urlencode,urlsplit,parse_qs↵base="https://example.org/lab/data/index.html?view=1"↵name="muestra a"
+P ~~ local=urljoin(base,"../summary") ~~ local ~~ .. sube un directorio con respecto a la página base.
+T ~~ params=urlencode({"id":name,"k":["A","C"]},doseq=True) ~~ params ~~ doseq genera una aparición de k por elemento.
+P ~~ target=urljoin(local,"?"+params) ~~ urlsplit(target).path ~~ Una referencia de consulta conserva la ruta.
+T ~~ values=parse_qs(urlsplit(target).query) ~~ values ~~ El signo + vuelve a ser un espacio durante la decodificación.
+T ~~ fragment=urljoin(target,"#count")↵reordered=urlencode([(k,v) for k in sorted(values) for v in reversed(values[k])]) ~~ (urlsplit(fragment).fragment,reordered) ~~ El fragmento no cambia parámetros; la reconstrucción cambia el orden por clave y valor.
+S ~~ Rondas y opciones vacías ~~ from urllib.parse import urlsplit,urljoin,urlencode,parse_qsl↵root="https://example.org/lab/results/index.html"↵links=["../m?id=m1&n=0","?id=m2&n=","./m?id=m3&id=m4#x"]↵uris=[urljoin(root,x) for x in links]
+P ~~ paths=[urlsplit(u).path for u in uris] ~~ paths ~~ Los relativos no usan todos el mismo directorio final.
+T ~~ pairs=[parse_qsl(urlsplit(u).query,keep_blank_values=True) for u in uris] ~~ pairs ~~ Se conserva el parámetro vacío y las repeticiones en orden.
+T ~~ last=[dict(p) for p in pairs] ~~ last ~~ Al pasar a dict se pierde el primer id repetido.
+T ~~ joined=[urlsplit(u)._replace(query=urlencode(p),fragment="").geturl() for u,p in zip(uris,pairs)] ~~ joined[-1] ~~ La lista de pares conserva parámetros duplicados en la nueva consulta.
+T ~~ missing=[(i,r.get("n","-")) for i,r in enumerate(last) if not r.get("n")] ~~ missing ~~ La falta de la clave y la cadena vacía se muestran con valores distintos.
+T ~~ audit=[(i,paths[i].rsplit("/",1)[-1],len(pairs[i])-len(last[i])) for i,d in enumerate(last) if d.get("id","").startswith("m")] ~~ audit ~~ El exceso de pares sobre claves revela duplicados.
+S ~~ Conciliar enlaces relativos del catálogo ~~ from urllib.parse import urlsplit,urljoin,parse_qsl,urlencode↵base="https://example.org/lab/batch/index.html?group=z"↵refs=["../read?id=m1&n=2","?id=m2&n=","./read?id=m1&id=m3#tab","../../read?id=m4&n=0","../read?id=m3&n=5"]↵pages=[urlsplit(urljoin(base,ref)) for ref in refs]↵pairs=[parse_qsl(p.query,keep_blank_values=True) for p in pages]
+T ~~ parts=[(p.path,p.fragment,len(q)) for p,q in zip(pages,pairs)] ~~ parts ~~ Cada referencia combina ruta, consulta y ancla de forma distinta.
+T ~~ idx={dict(q)["id"]:(p.path,dict(q).get("n")) for p,q in zip(pages,pairs)} ~~ idx ~~ Primero manda el último id dentro de cada consulta; luego la última página.
+T ~~ blanks=[(i,dict(q).get("n","-")) for i,q in enumerate(pairs) if not dict(q).get("n")] ~~ blanks ~~ Distingue parámetros ausentes de parámetros presentes sin valor.
+T ~~ canonical=[p._replace(query=urlencode(sorted(q)),fragment="").geturl() for p,q in zip(pages,pairs)] ~~ canonical[2:4] ~~ sorted conserva repeticiones y el fragmento se elimina.
+T ~~ histogram={p.path:sum(1 for x in pages if x.path==p.path) for p in pages} ~~ sorted(histogram.items()) ~~ Se agrupa por ruta absoluta tras resolver la base.
+T ~~ report=[(k,path,histogram[path],("sin dato" if n in (None,"") else int(n)),sum(("id",k) in q for q in pairs)) for k,(path,n) in sorted(idx.items())] ~~ (report,len(set(canonical)),blanks) ~~ Cruza datos seleccionados, repeticiones originales, normalización y ausencias.
+@ ~~ 9.2
+S ~~ Respuestas JSON simuladas ~~ import json↵replies=[(200,b'{"id":"m1","n":5}'),(404,b'{}'),(200,b'{"id":"m2","n":0}')]
+P ~~ ok=[b for status,b in replies if status//100==2] ~~ len(ok) ~~ Solo los estados 2xx entran en la lista.
+T ~~ records=[json.loads(b) for b in ok] ~~ records ~~ json.loads acepta bytes UTF-8 y recupera objetos.
+P ~~ data={d["id"]:d["n"] for d in records} ~~ data ~~ El cero se conserva como valor válido.
+T ~~ live=[k for k,n in data.items() if n is not None] ~~ live ~~ Una comprobación explícita de None permite ceros.
+T ~~ stats=(sum(data.values()),len(live),[s for s,b in replies if b==b"{}"]) ~~ stats ~~ El resumen registra medidas y estados de cuerpo vacío.
+S ~~ Seleccionar por tipo de contenido ~~ import json↵feed=[(200,"application/json; charset=utf-8",b'{"n":2}'),(204,"",b""),(200,"text/plain",b"5"),(503,"application/json",b'{"retry":true}')]
+P ~~ kinds=[ct.split(";")[0] for _,ct,_ in feed] ~~ kinds ~~ El parámetro charset se separa del tipo base.
+T ~~ candidates=[(s,b) for (s,_,b),k in zip(feed,kinds) if k=="application/json"] ~~ [s for s,_ in candidates] ~~ El tipo solo no garantiza que la respuesta sea exitosa.
+P ~~ good=[json.loads(b) for s,b in candidates if s<300] ~~ good ~~ La condición descarta el mensaje JSON de error.
+T ~~ retries=[s for s,b in candidates if s>=500 and json.loads(b).get("retry")] ~~ retries ~~ El flag se consulta solo después de comprobar el estado.
+T ~~ empty=[(s,len(b)) for s,k,b in feed if 200<=s<300 and not b] ~~ (empty,sum(r["n"] for r in good)) ~~ Un 204 sin cuerpo no se interpreta como JSON.
+S ~~ Paginación de datos de muestra ~~ import json↵mock=[(200,b'{"page":1,"id":["m1","m2"],"next":true}'),(200,b'{"page":2,"id":["m2","m3"],"next":false}'),(503,b'{}')]↵seen=[]; status=[]↵for code,body in mock:↵    status.append(code)↵    if code!=200: break↵    row=json.loads(body); seen.extend(row["id"])↵    if not row["next"]: break
+P ~~ uniq=list(dict.fromkeys(seen)) ~~ (status,uniq) ~~ La última página frena el bucle antes del 503.
+T ~~ overlap={k:seen.count(k) for k in uniq if seen.count(k)>1} ~~ overlap ~~ Deduplicar no elimina el historial previo.
+T ~~ count=sum(len(json.loads(b).get("id",[])) for c,b in mock if c==200) ~~ (count,len(seen),len(uniq)) ~~ La cantidad de filas puede exceder el número de identificadores únicos.
+T ~~ high=max(status)↵failed=[c for c,b in mock if c not in status] ~~ (high,failed) ~~ Se diferencia lo programado de lo observado.
+T ~~ route=[(d["page"],d["next"],len(set(d["id"]) & set(overlap))) for c,b in mock if c==200 for d in [json.loads(b)]] ~~ route ~~ Cada página marca si contiene alguno de los ids repetidos.
+T ~~ audit=(all(row[1] for row in route[:-1]),route[-1][1],tuple(overlap.items())) ~~ audit ~~ Contrasta el cierre de paginación con los duplicados.
+S ~~ Cliente simulado con reintentos, caché y paginación ~~ import json↵mock={1:[(503,"application/json",b'{}'),(200,"application/json",b'{"ids":["m1","m2"],"next":2}')],2:[(200,"text/plain",b"-"),(200,"application/json",b'{"ids":["m2","m4"],"next":3}')],3:[(204,"",b"")]}↵seen=[]; attempts=[]; cache={}; page=1↵while page in mock:↵    for status,typ,body in mock[page]:↵        attempts.append((page,status,typ))↵        if status==204: page=None; break↵        if status!=200 or typ!="application/json": continue↵        reply=json.loads(body); cache[page]=reply["ids"]; seen.extend(reply["ids"]); page=reply["next"]; break↵    else: break
+T ~~ trail=[(p,c) for p,c,_ in attempts] ~~ trail ~~ Registra ambos intentos fallidos y el cierre sin cuerpo.
+T ~~ uniq=list(dict.fromkeys(seen)) ~~ (uniq,sorted(cache),page) ~~ La deduplicación retiene el orden y el puntero final es None.
+T ~~ counts={n:sum(k==n for k,_,_ in attempts) for n in mock} ~~ sorted(counts.items()) ~~ Se cuentan intentos por página, incluso cuando no alimentan la caché.
+T ~~ successes=[(n,c) for n,c,k in attempts if c==200 and k=="application/json"] ~~ successes ~~ El JSON válido exige tipo y estado correctos juntos.
+T ~~ view=[(i,tuple(n for n,ids in cache.items() if i in ids),seen.count(i)) for i in uniq] ~~ view ~~ Une procedencia y multiplicidad del flujo antes de deduplicar.
+T ~~ report={i:(pages[-1],n,sum(counts[k]-1 for k in pages)) for i,pages,n in view if n>1 or pages[0]>1} ~~ (report,len(attempts)-len(successes),max(counts.values())) ~~ Agrega costes de reintento por id presente en una o varias páginas y conserva el cierre fuera de los éxitos JSON.
+@ ~~ 9.3
+S ~~ Enrutamiento en memoria ~~ routes={("GET","/m"):200,("POST","/m"):201,("GET","/q"):200}↵requests=[("GET","/m"),("POST","/m"),("GET","/bad")]
+P ~~ status=[routes.get(req,404) for req in requests] ~~ status ~~ Método y ruta son parte de la clave.
+T ~~ names={p for _,p in routes} ~~ sorted(names) ~~ El conjunto colapsa rutas compartidas por más de un método.
+P ~~ methods=[m for m,p in routes if p=="/m"] ~~ methods ~~ Un mismo recurso acepta dos operaciones.
+T ~~ extra=[("PUT","/m"),("GET","/q"),("PUT","/bad")]↵resolved=[routes.get(req,405 if req[1] in names else 404) for req in extra] ~~ resolved ~~ Las rutas conocidas con método ausente devuelven 405.
+T ~~ summary={c:resolved.count(c)+status.count(c) for c in sorted(set(resolved+status))} ~~ summary ~~ Se agrega sobre ambas rondas sin confundir 404 y 405.
+S ~~ Parámetros y respuestas simuladas ~~ from urllib.parse import urlsplit,parse_qs↵from json import dumps↵lengths={"m1":2,"m2":0,"m3":7}↵reqs=["/qc?id=m1","/qc?id=m2","/qc?id=m4","/qc"]
+P ~~ queries=[parse_qs(urlsplit(u).query) for u in reqs] ~~ queries ~~ Las claves ausentes no se añaden al mapa.
+T ~~ ids=[q.get("id",[None])[-1] for q in queries] ~~ ids ~~ La alternativa cubre la consulta sin id.
+P ~~ labels=[200 if i in lengths else 400 if i is None else 404 for i in ids] ~~ labels ~~ Se separan datos encontrados, petición incompleta y clave desconocida.
+T ~~ replies=[dumps({"n":lengths[i]}) if s==200 else dumps({"status":s}) for i,s in zip(ids,labels)] ~~ replies ~~ Una medida cero se serializa como éxito.
+T ~~ from json import loads↵audit=[(i,loads(body).get("n")) for i,body in zip(ids,replies) if loads(body).get("status") is None] ~~ audit ~~ Solo se toman cuerpos que no representan errores.
+S ~~ Una máquina de peticiones con cambios de estado ~~ from urllib.parse import urlsplit,parse_qs↵db={"m1":4,"m2":0}↵reqs=[("GET","/r?id=m2"),("POST","/r?id=m3&n=5"),("GET","/r?id=m3"),("PUT","/r?id=m1"),("GET","/bad")]↵log=[]↵for method,url in reqs:↵    p=urlsplit(url); q=parse_qs(p.query); k=q.get("id",[None])[0]↵    if p.path!="/r": log.append((404,None)); continue↵    if method=="POST": db[k]=int(q["n"][0]); log.append((201,k))↵    elif method=="GET": log.append((200,db[k]) if k in db else (404,None))↵    else: log.append((405,None))
+P ~~ all_status=[s for s,b in log] ~~ all_status ~~ El primer GET ve cero; el POST afecta solicitudes posteriores.
+T ~~ results=[b for s,b in log if s==200] ~~ results ~~ Se toman solo resultados de lectura correctos.
+T ~~ created=[b for s,b in log if s==201] ~~ created ~~ El cuerpo de creación contiene la clave.
+T ~~ rejected=[(i,m,log[i][0]) for i,(m,u) in enumerate(reqs) if log[i][0]>=400] ~~ rejected ~~ Se cruza el log con el método original.
+T ~~ changes={k:db[k]-sum(results) for k in created} ~~ changes ~~ El cálculo usa el estado final y solo lecturas observadas.
+T ~~ probe=[(i,u,log[i][1]) for i,(m,u) in enumerate(reqs) if m=="GET" and log[i][1] is not None] ~~ (probe,sorted(db.items())) ~~ Los éxitos GET conservan el cero aunque sea falso.
+S ~~ Servicio de muestras con parámetros repetidos y estados ~~ from urllib.parse import urlsplit,parse_qs↵store={"m1":4,"m2":0}↵req=[("GET","/m?id=m1&id=m2"),("POST","/m?id=m1&n=3"),("POST","/m?id=m3&n=6"),("GET","/m?id=m3"),("GET","/m?id="),("PATCH","/m?id=m2"),("GET","/bad?id=m1")]↵def dispatch(method,target):↵    p=urlsplit(target); q=parse_qs(p.query,keep_blank_values=True); k=q.get("id",[""])[-1]↵    if p.path!="/m": return 404,None↵    if method not in {"GET","POST"}: return 405,None↵    if not k: return 400,None↵    if method=="GET": return (200,store[k]) if k in store else (404,None)↵    if k in store: return 409,k↵    store[k]=int(q["n"][0]); return 201,k
+T ~~ log=[dispatch(m,u) for m,u in req] ~~ log ~~ Se usa el último id, y los conflictos no sobrescriben.
+T ~~ counts={k:sum(s==k for s,_ in log) for k,_ in log} ~~ sorted(counts.items()) ~~ Cada código se cuenta una vez por petición.
+T ~~ created={k:store[k] for code,k in log if code==201} ~~ created ~~ Solo los registros creados aportan al mapa.
+T ~~ shape=[(i,q.get("id"),log[i][0]) for i,(_,u) in enumerate(req) for q in [parse_qs(urlsplit(u).query,keep_blank_values=True)] if log[i][0]>=400] ~~ shape ~~ Cruza parámetros crudos con el resultado del despacho.
+T ~~ second=[dispatch(m,u) for m,u in req[:4]] ~~ second ~~ La segunda ronda ve el estado persistido y puede cambiar un 201 por 409.
+T ~~ drift=[(i,a[0],b[0],b[1]) for i,(a,b) in enumerate(zip(log,second)) if a!=b]↵checksum=sum(value for state,value in log+second if state==200) ~~ (drift,checksum,sorted(store.items())) ~~ Se comprueba idempotencia observada y se suman solo cuerpos de lectura.
+@ ~~ 10.1
+S ~~ Claves de una colección ~~ import sqlite3↵db=sqlite3.connect(":memory:")↵db.execute("CREATE TABLE sample(id TEXT PRIMARY KEY, label TEXT)")↵db.executemany("INSERT INTO sample VALUES (?,?)",[("m1","A"),("m2","B")])
+P ~~ ids=db.execute("SELECT id FROM sample ORDER BY id").fetchall() ~~ ids ~~ Las claves identifican filas y se devuelven como tuplas.
+T ~~ exists=db.execute("SELECT COUNT(*) FROM sample WHERE label IS NOT NULL").fetchone()[0] ~~ exists ~~ COUNT cuenta etiquetas conocidas bajo este filtro.
+P ~~ db.execute("INSERT OR IGNORE INTO sample VALUES ('m1','X')") ~~ db.execute("SELECT label FROM sample WHERE id='m1'").fetchone() ~~ IGNORE conserva la fila anterior cuando se repite la clave.
+T ~~ db.execute("UPDATE sample SET label=NULL WHERE id='m2'")↵count=db.execute("SELECT COUNT(*),COUNT(label) FROM sample").fetchone() ~~ count ~~ COUNT(*) cuenta todas las filas; COUNT(label) omite NULL.
+T ~~ seq=db.execute("SELECT id,COALESCE(label,'?') FROM sample ORDER BY id DESC").fetchall() ~~ seq ~~ COALESCE ofrece una etiqueta en la presentación sin modificar el dato.
+S ~~ Relaciones lote–muestra ~~ import sqlite3↵c=sqlite3.connect(":memory:")↵c.executescript("CREATE TABLE lot(id INTEGER PRIMARY KEY); CREATE TABLE read(id TEXT PRIMARY KEY, lot INTEGER REFERENCES lot(id)); INSERT INTO lot VALUES (1),(2),(3); INSERT INTO read VALUES ('m1',1),('m2',1),('m3',2);")
+P ~~ keys=c.execute("SELECT DISTINCT lot FROM read ORDER BY lot").fetchall() ~~ keys ~~ DISTINCT identifica lotes referenciados.
+T ~~ without=c.execute("SELECT id FROM lot WHERE id NOT IN (SELECT lot FROM read) ORDER BY id").fetchall() ~~ without ~~ El lote sin hijos no está en la lista de referencias.
+P ~~ count=c.execute("SELECT lot,COUNT(*) FROM read GROUP BY lot ORDER BY lot").fetchall() ~~ count ~~ Las muestras se agrupan por la clave foránea.
+T ~~ feeds=c.execute("SELECT l.id,r.id FROM lot l LEFT JOIN read r ON r.lot=l.id ORDER BY l.id,r.id").fetchall() ~~ feeds ~~ La unión izquierda incluye el lote huérfano con campos de muestra nulos.
+T ~~ audit=[(k, sum(x==k and m is not None for x,m in feeds)) for k in range(1,4)] ~~ audit ~~ El recuento excluye la fila ficticia de la unión izquierda.
+S ~~ Restricciones, nulos y lotes ~~ import sqlite3↵c=sqlite3.connect(":memory:")↵c.execute("PRAGMA foreign_keys=ON")↵c.executescript("CREATE TABLE lot(id INTEGER PRIMARY KEY); CREATE TABLE read(id TEXT PRIMARY KEY,lot INTEGER REFERENCES lot(id),label TEXT UNIQUE); INSERT INTO lot VALUES(1),(2);")↵rows=[("m1",1,None),("m2",1,None),("m3",2,"A"),("m4",7,"B"),("m5",2,"A")]↵rejected=[]↵for row in rows:↵    try: c.execute("INSERT INTO read VALUES(?,?,?)",row)↵    except sqlite3.IntegrityError: rejected.append(row[0])
+P ~~ accepted=c.execute("SELECT id FROM read ORDER BY id").fetchall() ~~ (accepted,rejected) ~~ La clave foránea y UNIQUE rechazan filas distintas; ambos NULL se admiten.
+T ~~ counts=c.execute("SELECT lot,COUNT(*),COUNT(label) FROM read GROUP BY lot ORDER BY lot").fetchall() ~~ counts ~~ La cantidad de etiquetas no nulas difiere del número de muestras.
+T ~~ c.execute("INSERT INTO lot VALUES(7)")↵c.execute("INSERT OR IGNORE INTO read VALUES(?,?,?)",rows[3]) ~~ c.execute("SELECT id,lot FROM read ORDER BY id").fetchall() ~~ Con el lote presente, la fila antes rechazada ya es válida.
+T ~~ keys=c.execute("SELECT DISTINCT label FROM read ORDER BY label").fetchall() ~~ keys ~~ DISTINCT agrupa todos los NULL como un solo resultado.
+T ~~ mapping={k:tuple(m for m,j in c.execute("SELECT id,lot FROM read ORDER BY id") if j==k) for k in (1,2,7)} ~~ mapping ~~ Los ids se ordenan dentro de cada lote.
+T ~~ before={r[0] for r in accepted}↵after={m for ids in mapping.values() for m in ids} ~~ (sorted(after-before),sorted(set(rejected)-after),len(keys)) ~~ Se distingue recuperación del error aún pendiente.
+S ~~ Tabla puente y claves compuestas ~~ import sqlite3↵c=sqlite3.connect(":memory:")↵c.execute("PRAGMA foreign_keys=ON")↵c.executescript("CREATE TABLE s(id TEXT PRIMARY KEY); CREATE TABLE t(k TEXT PRIMARY KEY); CREATE TABLE st(id TEXT REFERENCES s(id),k TEXT REFERENCES t(k),PRIMARY KEY(id,k)); INSERT INTO s VALUES('m1'),('m2'),('m3'); INSERT INTO t VALUES('A'),('B'),('C');")↵links=[("m1","A"),("m1","B"),("m2","B"),("m2","B"),("m4","C"),("m1","C")]↵bad=[]↵for pair in links:↵    try:c.execute("INSERT INTO st VALUES(?,?)",pair)↵    except sqlite3.IntegrityError:bad.append(pair)
+T ~~ kept=c.execute("SELECT id,k FROM st ORDER BY id,k").fetchall() ~~ (kept,bad) ~~ La pareja repetida y la referencia a una muestra ausente disparan restricciones diferentes.
+T ~~ by=c.execute("SELECT id,COUNT(k) FROM s LEFT JOIN st USING(id) GROUP BY id ORDER BY id").fetchall() ~~ by ~~ COUNT(k) omite el NULL del grupo con cero enlaces.
+T ~~ c.execute("INSERT INTO s VALUES('m4')")↵c.execute("INSERT INTO st VALUES('m4','C')") ~~ c.execute("SELECT k,COUNT(*) FROM st GROUP BY k ORDER BY k").fetchall() ~~ Dar de alta la muestra permite la referencia rechazada.
+T ~~ pivot=c.execute("SELECT a.id,b.id,COUNT(*) FROM st a JOIN st b ON a.k=b.k AND a.id<b.id GROUP BY a.id,b.id ORDER BY a.id,b.id").fetchall() ~~ pivot ~~ El autojoin cuenta etiquetas compartidas en pares de muestras ordenados.
+T ~~ c.execute("DELETE FROM st WHERE id='m1' AND k='B'")↵more=c.execute("SELECT id,COUNT(k) FROM s LEFT JOIN st USING(id) GROUP BY id ORDER BY id").fetchall() ~~ more ~~ Se quita un vínculo y se conserva la identidad de todos los nodos.
+T ~~ stay=c.execute("SELECT a.id,b.id,a.k FROM st a JOIN st b ON a.k=b.k AND a.id<b.id ORDER BY 1,2,3").fetchall()↵audit=[(k,n-dict(by).get(k,0)) for k,n in more] ~~ (stay,audit,sorted(set(bad)&set(kept))) ~~ Se comparan enlaces compartidos, cambios por muestra y duplicados que ya existían.
+@ ~~ 10.2
+S ~~ Enviar valores a SQLite ~~ import sqlite3↵c=sqlite3.connect(":memory:")↵c.execute("CREATE TABLE samples (id TEXT,n INTEGER)")
+P ~~ cur=c.execute("INSERT INTO samples VALUES(?,?)",("m1",4)) ~~ cur.rowcount ~~ rowcount cuenta la fila insertada.
+T ~~ c.executemany("INSERT INTO samples VALUES(?,?)",[("m2",0),("m3",5)]) ~~ c.execute("SELECT COUNT(*) FROM samples").fetchone() ~~ executemany enlaza cada pareja por separado.
+P ~~ wanted=c.execute("SELECT id FROM samples WHERE n>=? ORDER BY id",(4,)).fetchall() ~~ wanted ~~ La coma crea la tupla de un parámetro.
+T ~~ cursor=c.execute("SELECT n FROM samples ORDER BY id")↵first=cursor.fetchone() ~~ (first,cursor.fetchmany(1)) ~~ Ambos métodos avanzan el mismo cursor.
+T ~~ tail=cursor.fetchall() ~~ (tail,cursor.fetchone(),c.in_transaction) ~~ El cursor se agota y las escrituras aún están en la transacción.
+S ~~ Confirmar y deshacer ~~ import sqlite3↵c=sqlite3.connect(":memory:")↵c.execute("CREATE TABLE t(id TEXT PRIMARY KEY,n INTEGER)")↵c.execute("INSERT INTO t VALUES('m1',3)")↵c.commit()
+P ~~ c.execute("INSERT INTO t VALUES('m2',4)") ~~ c.execute("SELECT COUNT(*) FROM t").fetchone()[0] ~~ La conexión observa sus cambios aún no confirmados.
+T ~~ c.rollback() ~~ c.execute("SELECT id FROM t ORDER BY id").fetchall() ~~ El rollback conserva los cambios del commit anterior.
+P ~~ with c: c.execute("INSERT INTO t VALUES('m3',5)") ~~ c.in_transaction ~~ La salida normal confirma la transacción abierta.
+T ~~ try:↵    with c:↵        c.execute("INSERT INTO t VALUES('m4',6)")↵        c.execute("INSERT INTO t VALUES('m3',7)")↵except sqlite3.IntegrityError: failed=True ~~ failed ~~ El duplicado provoca excepción y deshace toda la transacción del bloque.
+T ~~ results=c.execute("SELECT id,n FROM t ORDER BY id").fetchall() ~~ (results, c.total_changes) ~~ total_changes cuenta modificaciones ejecutadas aunque luego se reviertan.
+S ~~ Savepoints dentro de una carga ~~ import sqlite3↵c=sqlite3.connect(":memory:")↵c.execute("CREATE TABLE r(id TEXT PRIMARY KEY,n INTEGER)")↵c.execute("INSERT INTO r VALUES('m1',5)")↵c.execute("SAVEPOINT inner_run")↵c.execute("INSERT INTO r VALUES('m2',2)")
+P ~~ before=c.execute("SELECT SUM(n) FROM r").fetchone()[0] ~~ before ~~ El savepoint no oculta cambios a la conexión.
+T ~~ c.execute("ROLLBACK TO inner_run")↵mids=c.execute("SELECT id FROM r ORDER BY id").fetchall() ~~ mids ~~ Se revierte lo posterior al savepoint.
+T ~~ c.execute("INSERT INTO r VALUES('m3',8)")↵c.execute("RELEASE inner_run") ~~ (c.in_transaction,c.execute("SELECT COUNT(*) FROM r").fetchone()[0]) ~~ Liberar el savepoint anidado conserva abierta la transacción exterior.
+T ~~ c.commit()↵snapshot=c.execute("SELECT id,n FROM r ORDER BY id").fetchall() ~~ snapshot ~~ El commit conserva los cambios que sobrevivieron.
+T ~~ c.execute("UPDATE r SET n=n+? WHERE id=?",(3,"m1"))↵changed=c.execute("SELECT n FROM r WHERE id='m1'").fetchone()[0] ~~ changed ~~ La actualización parametrizada se aplica en una transacción nueva.
+T ~~ c.rollback()↵again=c.execute("SELECT id,n FROM r ORDER BY id").fetchall() ~~ (snapshot==again,c.total_changes,again) ~~ El rollback no cambia la instantánea confirmada ni borra el contador acumulado.
+S ~~ Carga atómica de lotes con reintento ~~ import sqlite3↵c=sqlite3.connect(":memory:")↵c.execute("CREATE TABLE r(id TEXT PRIMARY KEY,n INTEGER CHECK(n>=0))")↵c.execute("INSERT INTO r VALUES('m1',5)")↵c.commit()↵batches=[[("m2",4),("m3",2)],[("m4",8),("m2",9)],[("m5",0),("m6",-1)],[("m7",3)]]↵log=[]↵for i,batch in enumerate(batches):↵    try:↵        with c:c.executemany("INSERT INTO r VALUES(?,?)",batch)↵    except sqlite3.IntegrityError:log.append((i,"abort"))↵    else:log.append((i,"ok"))
+T ~~ first=c.execute("SELECT id,n FROM r ORDER BY id").fetchall() ~~ (first,log) ~~ Un error deshace incluso las filas anteriores dentro de su lote.
+T ~~ cursor=c.execute("SELECT n FROM r ORDER BY id")↵a=cursor.fetchone()↵b=cursor.fetchmany(2) ~~ (a,b,cursor.fetchall()) ~~ Tres lecturas comparten la posición del mismo cursor.
+T ~~ c.execute("SAVEPOINT retry")↵c.execute("INSERT INTO r VALUES(?,?)",("m4",8))↵preview=c.execute("SELECT COUNT(*) FROM r").fetchone()[0] ~~ (preview,c.in_transaction) ~~ El savepoint habilita una transacción si no existía.
+T ~~ c.execute("ROLLBACK TO retry")↵c.execute("RELEASE retry")↵rolled=c.execute("SELECT SUM(n) FROM r").fetchone()[0] ~~ (rolled,c.in_transaction) ~~ Liberar el savepoint exterior termina el bloque después de deshacer.
+T ~~ with c: c.executemany("INSERT OR IGNORE INTO r VALUES(?,?)",batches[1]+batches[2])↵final=c.execute("SELECT id,n FROM r ORDER BY id").fetchall() ~~ final ~~ IGNORE permite aplicar filas válidas sin abortar todo por duplicados o checks.
+T ~~ audit=[(k,n) for k,n in final if (k,n) not in first]↵t=c.execute("SELECT COUNT(*),SUM(n) FROM r").fetchone() ~~ (audit,t,c.total_changes,len([1 for _,status in log if status=="abort"])) ~~ Compara resultados confirmados con cambios de trabajo, incluidos algunos deshechos.
+@ ~~ 10.3
+S ~~ Resumir una tabla ~~ import sqlite3↵c=sqlite3.connect(":memory:")↵c.executescript("CREATE TABLE m(id TEXT,n INTEGER); INSERT INTO m VALUES('a',3),('a',5),('b',NULL),('b',1),('c',0);")
+P ~~ totals=c.execute("SELECT id,SUM(n) FROM m GROUP BY id ORDER BY id").fetchall() ~~ totals ~~ SUM ignora NULL y conserva cero.
+T ~~ count=c.execute("SELECT id,COUNT(*)-COUNT(n) FROM m GROUP BY id ORDER BY id").fetchall() ~~ count ~~ La diferencia cuenta valores ausentes.
+P ~~ high=c.execute("SELECT id FROM m GROUP BY id HAVING SUM(n)>=2 ORDER BY id").fetchall() ~~ high ~~ HAVING decide después de agrupar.
+T ~~ filtered=c.execute("SELECT id,AVG(n) FROM m WHERE n>=1 GROUP BY id ORDER BY id").fetchall() ~~ filtered ~~ WHERE elimina filas antes del cálculo de la media.
+T ~~ comparison=[(k,t,dict(filtered).get(k)) for k,t in totals] ~~ comparison ~~ El grupo c existe en los totales y falta cuando se filtran ceros.
+S ~~ Coincidencias en dos tablas ~~ import sqlite3↵c=sqlite3.connect(":memory:")↵c.executescript("CREATE TABLE s(id TEXT); CREATE TABLE n(id TEXT,v INTEGER); INSERT INTO s VALUES('a'),('b'),('c'); INSERT INTO n VALUES('a',3),('a',1),('b',NULL),('d',2);")
+P ~~ inner=c.execute("SELECT s.id,n.v FROM s JOIN n USING(id) ORDER BY s.id,n.v").fetchall() ~~ inner ~~ INNER JOIN solo conserva claves coincidentes.
+T ~~ left=c.execute("SELECT s.id,n.v FROM s LEFT JOIN n USING(id) ORDER BY s.id,n.v").fetchall() ~~ left ~~ LEFT JOIN añade la clave sin correspondencia con valores nulos.
+P ~~ group=c.execute("SELECT s.id,COUNT(n.id),COUNT(n.v) FROM s LEFT JOIN n USING(id) GROUP BY s.id ORDER BY s.id").fetchall() ~~ group ~~ Contar la clave derecha distingue no coincidencia de medida nula.
+T ~~ keep=c.execute("SELECT s.id,n.v FROM s LEFT JOIN n ON s.id=n.id AND n.v>=2 ORDER BY s.id").fetchall() ~~ keep ~~ Un filtro dentro de ON mantiene todas las filas de s.
+T ~~ drop=c.execute("SELECT s.id,n.v FROM s LEFT JOIN n USING(id) WHERE n.v>=2 ORDER BY s.id").fetchall() ~~ (drop,sorted(set(keep)-set(drop))) ~~ Un filtro WHERE elimina las filas creadas con NULL.
+S ~~ Consultas con ranking y empates ~~ import sqlite3↵c=sqlite3.connect(":memory:")↵c.executescript("CREATE TABLE data(id TEXT,b TEXT,n INTEGER); INSERT INTO data VALUES ('m1','A',4),('m2','A',4),('m3','B',7),('m4','B',0),('m5','C',NULL),('m6','B',7);")↵base="SELECT id,b,n,DENSE_RANK() OVER(PARTITION BY b ORDER BY n DESC) AS r FROM data"
+P ~~ rank=c.execute(base+" ORDER BY b,r,id").fetchall() ~~ rank ~~ DENSE_RANK agrupa empates sin saltos.
+T ~~ top=c.execute("SELECT b,COUNT(*) FROM ("+base+") WHERE r=1 GROUP BY b ORDER BY b").fetchall() ~~ top ~~ Un grupo con solo NULL todavía tiene un primer rango.
+T ~~ nonnull=c.execute("SELECT b,COUNT(n) FROM ("+base+") WHERE r=1 GROUP BY b ORDER BY b").fetchall() ~~ nonnull ~~ Contar n excluye el NULL del grupo C.
+T ~~ total=c.execute("SELECT b,SUM(n),COUNT(*) FROM data GROUP BY b ORDER BY SUM(n) DESC,b").fetchall() ~~ total ~~ Ordenar por SUM desc coloca NULL después de los números.
+T ~~ above=c.execute("SELECT id,b FROM data d WHERE n>(SELECT AVG(n) FROM data WHERE b=d.b) ORDER BY id").fetchall() ~~ above ~~ La media correlacionada se calcula por lote y la comparación es estricta.
+T ~~ cross=[(k,n,dict(nonnull)[k],sum(b==k for _,b in above)) for k,n,_ in total] ~~ cross ~~ Resume total, cantidad de primeros no nulos y medidas sobre la media.
+S ~~ Informe SQL con CTE y ranking ~~ import sqlite3↵c=sqlite3.connect(":memory:")↵c.executescript("CREATE TABLE lot(id TEXT); CREATE TABLE measure(id TEXT,lot TEXT,n INTEGER); INSERT INTO lot VALUES('A'),('B'),('C'),('D'); INSERT INTO measure VALUES('m1','A',4),('m2','A',4),('m3','A',0),('m4','B',6),('m5','B',NULL),('m6','D',NULL);")↵base="WITH f AS (SELECT * FROM measure WHERE n>=? ), stats AS (SELECT l.id,COUNT(f.id) AS k,SUM(f.n) AS total FROM lot l LEFT JOIN f ON l.id=f.lot GROUP BY l.id) "↵params=(1,)
+T ~~ a=c.execute(base+"SELECT id,k,total FROM stats ORDER BY id",params).fetchall() ~~ a ~~ El filtro se aplica antes de la unión y conserva lotes con cero coincidencias.
+T ~~ ranking=c.execute(base+"SELECT id,DENSE_RANK() OVER(ORDER BY total DESC) FROM stats ORDER BY id",params).fetchall() ~~ ranking ~~ Los NULL comparten su último rango.
+T ~~ b=c.execute(base+"SELECT id,k,COALESCE(total,0) FROM stats WHERE k>=? ORDER BY 3 DESC,1",(0,2)).fetchall() ~~ b ~~ El mínimo cero vuelve a incluir m3 y el filtro exterior exige dos medidas.
+T ~~ n=c.execute("SELECT lot,COUNT(*)-COUNT(n) FROM measure GROUP BY lot ORDER BY lot").fetchall() ~~ n ~~ La resta cuenta medidas nulas, sin crear un lote inexistente en measure.
+T ~~ alternatives=c.execute(base+"SELECT id,k,COALESCE(total,0) FROM stats ORDER BY id",(5,)).fetchall() ~~ alternatives ~~ El umbral 5 elimina ambos 4 del lote A y conserva 6.
+T ~~ report=[(k,total,dict(ranking)[k],dict(n).get(k,0),m-new) for (k,m,total),(_,new,_) in zip(a,alternatives)] ~~ (report,b,sum(v for _,_,v in alternatives)) ~~ Integra los dos filtros, el ranking anterior y los nulos originales por lote.
+@ ~~ 11.1
+S ~~ Convertir medidas en barras ~~ values=[2,5,8,0]↵baseline=80↵scale=4
+P ~~ heights=[v*scale for v in values] ~~ heights ~~ El factor convierte medidas en alturas.
+T ~~ tops=[baseline-h for h in heights] ~~ tops ~~ En pantalla las barras crecen al disminuir y.
+P ~~ xs=[5+12*i for i in range(len(values))] ~~ xs ~~ El índice fija la separación entre barras.
+T ~~ rects=[(x,y,x+8,baseline) for x,y in zip(xs,tops) if y<baseline] ~~ rects ~~ Los rectángulos con altura cero no se dibujan.
+T ~~ area=sum((x1-x0)*(y1-y0) for x0,y0,x1,y1 in rects if x0>=xs[1]) ~~ area ~~ El filtro se aplica a la posición horizontal antes de sumar áreas.
+S ~~ Comparar posiciones ~~ a,b="ACTA","AATC"↵sx,sy=5,7
+P ~~ equal=[(i,j) for i,x in enumerate(a) for j,y in enumerate(b) if x==y] ~~ equal ~~ Cada símbolo puede tener varias coincidencias.
+T ~~ screen=[(sx*i,30-sy*j) for i,j in equal] ~~ screen ~~ La transformación invierte el eje vertical.
+P ~~ diag=[(i,j) for i,j in equal if i==j] ~~ diag ~~ Solo se conservan las coincidencias en la diagonal.
+T ~~ virtual=[(x//sx,(30-y)//sy) for x,y in screen] ~~ (virtual==equal,len(diag)) ~~ La transformación se puede deshacer con las mismas escalas.
+T ~~ box=(min(x for x,y in screen),min(y for x,y in screen),max(x for x,y in screen),max(y for x,y in screen)) ~~ box ~~ El marco contiene puntos coincidentes, no necesariamente todos los índices.
+S ~~ Escala, selección y contorno ~~ vals={"A":6,"C":1,"G":6,"T":0}↵w=120↵h=63↵mx=max(vals.values())↵bars=[(k,i*15,round(v/mx*h)) for i,(k,v) in enumerate(vals.items())]
+P ~~ visible=[(k,x,h-y) for k,x,y in bars if y] ~~ visible ~~ La altura se redondea antes de traducirse a coordenadas.
+T ~~ bounded=[(k,x,min(w,x+11),y) for k,x,y in visible if x<35] ~~ bounded ~~ Se recorta por posición y se calcula el borde de la barra.
+T ~~ score={k:(right-left)*(h-top) for k,left,right,top in bounded} ~~ score ~~ La comparación usa áreas y no la coordenada del extremo.
+T ~~ order=sorted(score,key=lambda k:(-score[k],k)) ~~ order ~~ Se ordena por área y se rompe el empate con la etiqueta.
+T ~~ nlabels=[(k,vals[k],bars[i][1]+5) for i,k in enumerate(vals) if k in order[:2]] ~~ nlabels ~~ Las posiciones se conservan del orden original, no del ranking.
+T ~~ audit=[(k,score[k],x-h//3) for k,n,x in nlabels] ~~ (audit,sum(vals[k] for k in order[:2]),len(visible)) ~~ La auditoría enlaza áreas, unidades originales y posiciones de los rótulos.
+S ~~ Dot plot orientado con recorte y densidad ~~ a,b="ACCTA","CAACT"↵dx,dy=7,5↵origin=(4,29)↵dots=[(i,j) for i,x in enumerate(a) for j,y in enumerate(b) if x==y]↵coords=[(origin[0]+i*dx,origin[1]-j*dy) for i,j in dots]
+T ~~ near=[(i,j) for i,j in dots if abs(i-j)<=1] ~~ (len(dots),near) ~~ El límite usa posiciones lógicas antes de aplicar la escala.
+T ~~ cropped=[(x,y) for x,y in coords if 10<=x<=27 and y>=14] ~~ cropped ~~ Superpone un recorte en coordenadas visibles.
+T ~~ back=[((x-origin[0])//dx,(origin[1]-y)//dy) for x,y in cropped] ~~ back ~~ Se invierte el escalado sin cambiar el orden de los puntos.
+T ~~ density={i:sum(p==i for p,q in back) for i in range(len(a))}↵rank=sorted(density,key=lambda i:(-density[i],i)) ~~ [(i,density[i]) for i in rank] ~~ Las columnas vacías también se incluyen al clasificar.
+T ~~ painted=[(i,j,a[i],(x,y) in cropped) for (i,j),(x,y) in zip(dots,coords) if (i,j) in near] ~~ painted ~~ Una coincidencia cercana a la diagonal puede quedar fuera del visor.
+T ~~ selected=[(a[i],i,sum(j for p,j in back if p==i)) for i in rank if density[i] and any(p==i and inside for p,_,_,inside in painted)] ~~ (selected,sum(x*y for x,y in cropped),len(set(near)&set(back))) ~~ Cruza ranking de densidad, recorte, diagonal y checksum geométrico.
+@ ~~ 11.2
+S ~~ Leer primitivas SVG ~~ from xml.etree import ElementTree as ET↵x=ET.fromstring('<svg viewBox="0 0 90 60"><rect x="3" y="5" width="8" height="4"/><circle cx="7" cy="8" r="2"/></svg>')
+P ~~ types=[e.tag for e in x] ~~ types ~~ Los dos hijos representan primitivas distintas.
+T ~~ box=tuple(map(int,x.get("viewBox").split())) ~~ box ~~ viewBox define posición y dimensiones internas.
+P ~~ r=x.find("rect")↵edge=int(r.get("x"))+int(r.get("width")) ~~ edge ~~ El borde horizontal combina posición y anchura.
+T ~~ c=x.find("circle")↵limits=tuple(int(c.get(k))+d*int(c.get("r")) for k,d in (("cx",-1),("cy",-1),("cx",1),("cy",1))) ~~ limits ~~ Se suma o resta un radio a cada eje del centro.
+T ~~ inside=box[0]<=limits[0]<limits[2]<=box[2] and box[1]<=limits[1]<limits[3]<=box[3] ~~ (inside,edge-limits[2]) ~~ La prueba controla los cuatro límites internos.
+S ~~ Comandos en un lienzo simulado ~~ events=[("rect",(2,5,10,14)),("line",(0,0,8,5)),("rect",(16,4,22,10))]↵tags=["base","guide","sample"]
+P ~~ items=list(zip(tags,events)) ~~ items[0] ~~ Se vinculan identificador, tipo y coordenadas.
+T ~~ ref={key:coords for key,(kind,coords) in items if kind=="rect"} ~~ ref ~~ Solo las primitivas rectangulares pasan al índice.
+P ~~ widths=[coords[2]-coords[0] for coords in ref.values()] ~~ widths ~~ Las coordenadas representan dos esquinas, no el tamaño.
+T ~~ moved={k:(x+3,y-1,x2+3,y2-1) for k,(x,y,x2,y2) in ref.items()} ~~ moved ~~ Una traslación se aplica a ambas esquinas.
+T ~~ test=[k for k,(x,y,x2,y2) in moved.items() if x<10<x2 and y<=6<=y2] ~~ (test,sum(widths)) ~~ La inclusión usa las coordenadas trasladadas, mientras las anchuras permanecen iguales.
+S ~~ Grupos SVG y cuadros de recorte ~~ from xml.etree import ElementTree as ET↵svg=ET.fromstring('<svg><g x="7" y="2"><rect id="a" x="0" y="4" width="8" height="5"/><rect id="b" x="9" y="1" width="6" height="7"/></g><rect id="c" x="5" y="8" width="6" height="4"/></svg>')↵g=svg.find("g")↵items=[(e,7,2) for e in g.findall("rect")]+[(svg.find("rect"),0,0)]
+P ~~ keys=[e.get("id") for e,_,_ in items] ~~ keys ~~ El recorrido combina las primitivas anidadas y la directa.
+T ~~ boxes={e.get("id"):(int(e.get("x"))+dx,int(e.get("y"))+dy,int(e.get("width")),int(e.get("height"))) for e,dx,dy in items} ~~ boxes ~~ Los desplazamientos de grupo cambian posiciones, no dimensiones.
+T ~~ clip={k:(max(0,min(18,x+w)-x),max(0,min(9,y+h)-y)) for k,(x,y,w,h) in boxes.items()} ~~ clip ~~ Se recorta a un límite derecho e inferior.
+T ~~ area={k:w*h for k,(w,h) in clip.items()} ~~ sorted(area.items()) ~~ Se mide el área que queda visible.
+T ~~ rank=sorted(area,key=lambda k:(-area[k],boxes[k][0],k)) ~~ rank ~~ El desempate geométrico actúa tras el área.
+T ~~ audit=[(k,area[k],boxes[k][2]*boxes[k][3]-area[k]) for k in rank] ~~ (audit,sum(area.values())) ~~ Compara el área visible con la que se perdió por recorte.
+S ~~ Grupo vectorial con coordenadas internas y recorte ~~ from xml.etree import ElementTree as ET↵raw='<svg viewBox="0 0 28 20"><g transform="translate(6 3)"><rect id="m1" x="3" y="1" width="12" height="9"/><rect id="m2" x="15" y="8" width="10" height="12"/></g><rect id="m3" x="1" y="7" width="6" height="8"/></svg>'↵root=ET.fromstring(raw)↵g=root.find("g")↵dx,dy=map(int,g.get("transform")[10:-1].split())↵_,_,W,H=map(int,root.get("viewBox").split())↵nodes=[(e,dx,dy) for e in g.findall("rect")]+[(root.find("rect"),0,0)]
+T ~~ boxes={e.get("id"):(int(e.get("x"))+a,int(e.get("y"))+b,int(e.get("width")),int(e.get("height"))) for e,a,b in nodes} ~~ boxes ~~ Se transforma el origen de cada rectángulo antes de evaluar límites.
+T ~~ clip={k:(max(x,0),max(y,0),min(x+w,W),min(y+h,H)) for k,(x,y,w,h) in boxes.items()} ~~ clip ~~ Se expresa cada contorno visible como dos esquinas.
+T ~~ area={k:max(0,r-l)*max(0,b-t) for k,(l,t,r,b) in clip.items()} ~~ sorted(area.items()) ~~ El máximo evita dimensiones negativas si algo sale entero.
+T ~~ scale=2↵canvas=[(k,tuple(s*scale for s in box)) for k,box in clip.items() if area[k]>0] ~~ canvas ~~ El salto a píxeles duplica todas las coordenadas.
+T ~~ clicks=[(20,16),(55,38),(11,19)]↵target=[tuple(k for k,(l,t,r,b) in canvas if l<=x<r and t<=y<b) for x,y in clicks] ~~ target ~~ El evento usa píxeles y excluye bordes derechos e inferiores.
+T ~~ order=sorted(area,key=lambda k:(-area[k],-clip[k][1],k))↵report=[(k,area[k],sum(k in hit for hit in target),boxes[k][2]*boxes[k][3]-area[k]) for k in order] ~~ (report,[k for hit in target for k in hit if k==order[0]],sum(area.values())*scale**2) ~~ Integra geometría, casos de borde, clics simulados y área escalada.
+@ ~~ 11.3
+S ~~ Métricas a partir de texto ~~ raw=">m1\n ac \nGG\n>m2\nTA\n"↵lines=raw.splitlines()↵starts=[i for i,x in enumerate(lines) if x.startswith(">")]
+P ~~ ends=starts[1:]+[len(lines)] ~~ (starts,ends) ~~ Los cortes incluyen el final para no perder la última lectura.
+T ~~ records=[(lines[a][1:],"".join(x.strip().upper() for x in lines[a+1:b])) for a,b in zip(starts,ends)] ~~ records ~~ Se ignoran cabeceras y se normaliza el texto de cada registro.
+P ~~ counts=[(k,s.count("G")+s.count("C"),len(s)) for k,s in records] ~~ counts ~~ La métrica conserva numerador y denominador por separado.
+T ~~ pct={k:round(100*g/n) if n else None for k,g,n in counts} ~~ pct ~~ Los vacíos producen None; el porcentaje usa el total de caracteres.
+T ~~ chart=[(k,80-round(v*0.6)) for k,v in sorted(pct.items(),key=lambda x:-x[1])] ~~ chart ~~ Se ordena por porcentaje y se traduce a posición vertical.
+S ~~ Comparar registros repetidos ~~ raw=[("m1","AG"),("m2",""),("m1","CCG"),("m3","ATGA"),("m4","NN")]↵filtered=[(k,"".join(c for c in s if c in "ACGT")) for k,s in raw]
+P ~~ latest=dict(filtered) ~~ latest ~~ La clave repetida conserva la última secuencia limpia.
+T ~~ full=[(k,s) for k,s in filtered if s] ~~ full ~~ Los registros vacíos se descartan aquí, después de normalizar.
+P ~~ total={k:sum(len(s) for j,s in full if j==k) for k,_ in full} ~~ total ~~ La longitud acumulada incluye duplicados.
+T ~~ ratios={k:(s.count("G")+s.count("C"))/len(s) for k,s in latest.items() if s} ~~ ratios ~~ El porcentaje usa la última secuencia, no el acumulado.
+T ~~ chosen=sorted(ratios,key=lambda k:(-ratios[k],-total[k],k)) ~~ [(k,round(ratios[k]*100),total[k]) for k in chosen] ~~ Se combina ranking por proporción, total acumulado y orden por nombre.
+S ~~ Miniproyecto de control y trazabilidad ~~ import sqlite3↵rows=[("m1","AG"),("m1","CNC"),("m2","TT"),("m3",""),("m4","CA")]↵c=sqlite3.connect(":memory:")↵c.execute("CREATE TABLE sample(id TEXT,pos INTEGER,gc INTEGER,n INTEGER)")↵metrics=[]↵for i,(k,s) in enumerate(rows):↵    seq="".join(x for x in s if x in "ACGT")↵    metrics.append((k,i,seq.count("C")+seq.count("G"),len(seq)))↵c.executemany("INSERT INTO sample VALUES(?,?,?,?)",metrics)
+P ~~ best=c.execute("SELECT id, SUM(gc),SUM(n) FROM sample GROUP BY id ORDER BY id").fetchall() ~~ best ~~ Las métricas se acumulan por id después de excluir símbolos no permitidos.
+T ~~ ratios=[(k,g/n) for k,g,n in best if n] ~~ ratios ~~ No se divide por cero para la muestra m3.
+T ~~ ranking=sorted(ratios,key=lambda kv:(-kv[1],kv[0])) ~~ ranking ~~ El empate de proporción se rompe con el identificador.
+T ~~ positions=[(k,100-round(rate*70)) for k,rate in ranking] ~~ positions ~~ El mayor porcentaje produce menor coordenada y.
+T ~~ last=c.execute("SELECT a.id,a.gc,a.n FROM sample a WHERE pos=(SELECT MAX(pos) FROM sample b WHERE b.id=a.id) ORDER BY a.id").fetchall() ~~ last ~~ La consulta correlacionada toma solo la última fila.
+T ~~ audit=[(k,y, (None if n==0 else round(100*g/n))) for (k,y) in positions for j,g,n in last if j==k] ~~ (audit, [k for k,_,n in last if not n]) ~~ Contrasta el gráfico agregado con porcentajes del último registro.
+S ~~ Integración extrema · del FASTA al tablero ~~ import re, sqlite3↵from collections import Counter↵text=">m1 a\nC A\n>m2\nNN\n>m1 b\nGG T\n>m3 a\nACN\n>m4 a\nTT\n"↵hits=list(re.finditer(r"^>(m\d+)(?: ([ab]))?$",text,re.M))↵slices=zip(hits,[h.start() for h in hits[1:]]+[len(text)])↵rows=[(m[1],m[2] or "-",re.sub(r"[^ACGT]","",text[m.end():e])) for m,e in slices]↵c=sqlite3.connect(":memory:")↵c.execute("CREATE TABLE metrics(id TEXT,g TEXT,seq TEXT,gc INTEGER,n INTEGER)")↵records=[(k,g,s,sum(x in "GC" for x in s),len(s)) for k,g,s in rows]↵c.executemany("INSERT INTO metrics VALUES(?,?,?,?,?)",records)
+T ~~ by=c.execute("SELECT id,SUM(gc),SUM(n),COUNT(*) FROM metrics GROUP BY id ORDER BY id").fetchall() ~~ by ~~ La tabla agrega duplicados y conserva registros sin longitud.
+T ~~ ratios={k:round(100*g/n,1) if n else None for k,g,n,_ in by} ~~ ratios ~~ El cociente se calcula después de sumar numeradores y denominadores.
+T ~~ latest={k:(g,s) for k,g,s in rows if s}↵buckets=Counter(g for g,s in latest.values()) ~~ (latest,sorted(buckets.items())) ~~ Se reemplaza la muestra duplicada solo para la vista de último registro limpio.
+T ~~ chart=[(k,i*14,90-round(p*0.6)) for i,(k,p) in enumerate(sorted(((k,p) for k,p in ratios.items() if p is not None),key=lambda x:(-x[1],x[0])))] ~~ chart ~~ Las coordenadas usan ranking y distinguen cero de ausencia.
+T ~~ alt=c.execute("SELECT g,SUM(gc),SUM(n) FROM metrics WHERE n>0 GROUP BY g ORDER BY g").fetchall()↵limits={g:round(100*k/n) for g,k,n in alt} ~~ (alt,limits) ~~ La agrupación SQL usa todas las lecturas válidas, no solo el último id.
+T ~~ audit=[(k,latest[k][0],y,ratios[k]-limits[latest[k][0]],next(n for q,_,n,_ in by if q==k)) for k,x,y in chart]↵omitted=[k for k,rate in ratios.items() if rate is None] ~~ (audit,omitted,sum(v for _,v in sorted(buckets.items()))) ~~ Reconcilia la vista por grupo, la vista temporal, el total por id y el orden vectorial.

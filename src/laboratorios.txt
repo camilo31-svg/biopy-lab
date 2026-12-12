@@ -1,0 +1,199 @@
+# Cinco puntos de observación por caso. El generador produce un análisis y una reparación por punto.
+S ~~ 1.1 ~~ Importación de medidas con tipos mixtos ~~ from decimal import Decimal↵raw = [('m1','0.25'),('m2',False),('m3',' 3 '),('m1',' 0 '),('m4','')]↵def convert(x):↵    if type(x) is bool or x is None: return None↵    s = str(x).strip()↵    return Decimal(s) if '.' in s else int(s) if s else None
+T ~~ converted=[(k,convert(x)) for k,x in raw] ~~ [(k,type(x).__name__) for k,x in converted]
+T ~~ active=[(k,x) for k,x in converted if x is not None] ~~ [(k,str(x)) for k,x in active]
+T ~~ totals={k:sum(v for q,v in active if q==k) for k,_ in active} ~~ [(k,str(v)) for k,v in totals.items()]
+T ~~ last={k:x for k,x in active}↵differences=[(k,str(totals[k]-v)) for k,v in last.items() if not v or type(v) is int] ~~ differences
+T ~~ ranked=sorted(totals,key=lambda k:(-totals[k],type(last[k]) is int,k))↵report=[(k,str(totals[k]),str(totals[k]-last[k]),bool(last[k])) for k in ranked] ~~ (report,len(converted)-len(active),str(sum(totals.values())))
+S ~~ 1.2 ~~ Ventanas negativas y umbrales de lectura ~~ points=[(-8,0),(-5,4),(-1,5),(0,3),(3,2),(4,7),(9,2)]↵width=4↵cells=[(i,n,*divmod(i,width)) for i,n in points]↵def pass_qc(i,n,r):↵    return n>0 and 1 <= (abs(i)+r)/n < 4
+T ~~ good=[c for c in cells if pass_qc(c[0],c[1],c[3])] ~~ [(i,q,r) for i,n,q,r in good]
+T ~~ anchors=[(i,i-r,((r+2)%width)-2) for i,n,q,r in good] ~~ anchors
+T ~~ bounded=[(i,(n-r)%width,q*q) for i,n,q,r in cells if q<1 or n>=5] ~~ bounded
+T ~~ rank=sorted(good,key=lambda c:(c[2]**2+c[3],-c[1],c[0]))↵quota=[(i,n,n//(1+r),n%(1+r)) for i,n,q,r in rank] ~~ quota
+T ~~ verify=[(i,a-b,(i//width)%3) for i,n,a,b in quota if a>=b and (i%2==0 or i<0)] ~~ (verify,sum(a for _,a,_ in anchors),sum(x[1] for x in bounded))
+S ~~ 1.3 ~~ Tramos invertidos de un descriptor ~~ raw=' >m18 | norte:A-CT | sur:tNa | total:GC '↵head,*sections=raw.strip().split('|')↵parts={k.strip():v.strip().upper() for k,v in (s.split(':',1) for s in sections)}↵full=''.join(v.replace('-','') for v in parts.values())↵start=full.find('CT')
+T ~~ window=full[start-1:start+5] ~~ (head.strip()[1:],window,full.count('N'))
+T ~~ mirrored=full[len(full)-2:start-1:-2] ~~ (mirrored,mirrored.lower().rfind('a'))
+T ~~ fields=[(k,v.strip('N').replace('-','')) for k,v in parts.items() if 'A' in v or v.endswith('C')] ~~ fields
+T ~~ comp=str.maketrans({'N':'_','T':'t','A':'a'})↵trans=full.translate(comp)↵pair=[(i,trans[i:i+2]) for i in range(len(trans)-1) if trans[i] in 'at' and trans[i+1]!='_'] ~~ pair
+T ~~ trace=[(i,w[::-1],full[i-1:i+2]) for i,w in pair[::-1] if i>0 and w[0].lower()!=w[-1].lower()] ~~ (trace,sum(i for i,_ in pair),':'.join(k[-2:] for k,_ in fields))
+S ~~ 2.1 ~~ Agregadores con estado local y alias ~~ def make(k):↵    seen=[]↵    def put(n):↵        seen.append(n+k)↵        return seen[-1]-len(seen)↵    return put,seen↵a,left=make(3)↵b,right=make(-2)↵copy=a
+T ~~ first=[f(i) for i,f in enumerate((a,b,a),2)] ~~ (first,left,right)
+T ~~ a=b↵q=copy(a(5)) ~~ (q,left[:],right[:])
+T ~~ saved=tuple(left)↵left[:]=left[-2:]↵vals=[copy(0),b(copy(1))] ~~ (vals,saved,left,right)
+T ~~ late=[lambda n:f(n) for f in (copy,b)]↵fixed=[lambda n,f=f:f(n) for f in (copy,b)]↵side=[fn(0) for fn in late+fixed] ~~ (side,len(left),len(right))
+T ~~ def chain(fs,n):↵    for f in fs: n=f(n)↵    return n↵final=chain([copy,b,a,copy],2) ~~ (final,left[-3:],right[-3:],len(left)-len(right))
+S ~~ 2.2 ~~ Despacho por argumentos y validación ~~ def ingest(n, /, *extra, seen=None, cutoff=1, strict=True):↵    if seen is None: seen=[]↵    if strict and type(n) is not int: raise TypeError('tipo')↵    vals=[v for v in (n,*extra) if v>=cutoff]↵    seen.extend(vals)↵    return tuple(vals),len(seen)↵log=[]↵opts={'seen':log,'cutoff':2}
+T ~~ first=ingest(1,2,4,**opts) ~~ (first,log)
+T ~~ second=ingest(3,0,*first[0],**{**opts,'cutoff':3}) ~~ (second,log[:],opts['cutoff'])
+T ~~ third=ingest(True,2,strict=False) ~~ (third,first[1],len(log))
+T ~~ def relay(first,*tail,**kw): return ingest(first,*tail,**kw)↵saved={'seen':log[:],'cutoff':0}↵test=relay(2,*third[0],**saved) ~~ (test,saved['seen'],log)
+T ~~ marked=relay(-1,*log[-3:],**{**saved,'cutoff':2})↵audit=[(i,v) for i,v in enumerate(saved['seen']) if type(v) is bool or v>3] ~~ (marked,audit,len(log),len(saved['seen']))
+S ~~ 2.3 ~~ Dependencias de un script simulado ~~ from types import ModuleType↵source='bias = 2\\ndef score(n):\\n    return n + bias\\n'.replace('\\n','\n')↵a,b=ModuleType('catalog_a'),ModuleType('catalog_b')↵for module in (a,b): exec(source,vars(module))↵b.bias=-1↵original=a.score
+T ~~ sample=[f(4) for f in (a.score,b.score,original)] ~~ sample
+T ~~ a.score=b.score↵b.bias+=3 ~~ (a.score(2),original(2),b.score.__module__)
+T ~~ exec('def main(n):\n    return score(n)*2',vars(a))↵relayed=a.main↵a.bias=-2 ~~ (relayed(3),original(3))
+T ~~ a.score=original↵b.bias=6↵frozen=[(f.__module__,f(5)) for f in (original,b.score,relayed)] ~~ frozen
+T ~~ a.__name__='__main__'↵exec("report=main(3) if __name__=='__main__' else -1",vars(a))↵a.score=b.score ~~ (a.report,a.main(3),original.__globals__ is vars(a),original.__module__)
+S ~~ 3.1 ~~ Copias superficiales y deduplicación ~~ raw=[['m1',[2,4]],['m2',[5]],['m1',[3]],['m3',[5]]]↵outer=raw[:]↵saved=[(k,tuple(v)) for k,v in raw]↵clone=[row[:] for row in raw]↵clone[0][1].append(6)
+T ~~ now=[(k,tuple(v)) for k,v in clone] ~~ (now,saved[0],outer[0])
+T ~~ clone[1][1]=[0]↵overlap=sorted(set(saved)&set(now)) ~~ (overlap,len(outer),clone[1])
+T ~~ mix=list(dict.fromkeys(now+saved))↵ordered=sorted(mix,key=lambda t:(-sum(t[1]),t[0])) ~~ ordered
+T ~~ raw[-1][1].append(7)↵current={(k,tuple(v)) for k,v in outer}↵diff=[r for r in ordered if r in current^set(saved)] ~~ diff
+T ~~ counts={k:sum(len(set(v)) for name,v in ordered if name==k) for k,_ in diff} ~~ (sorted(counts.items()),len(set(ordered)-current),clone[0][1] is outer[0][1])
+S ~~ 3.2 ~~ Claves coincidentes e inspección de contadores ~~ from collections import Counter↵rows=[('m1','A',4),('m2','C',3),('m1','A',-1),('m2','G',2),('m3','A',0),('m1','T',2)]↵observed={}↵for k,b,n in rows: observed.setdefault(k,Counter())[b]+=n↵overrides={'m1':{'T':0},'m3':{'A':5}}
+T ~~ active={k:dict(v)|overrides.get(k,{}) for k,v in observed.items()} ~~ active
+T ~~ clean={k:{b:n for b,n in v.items() if n>0} for k,v in active.items()} ~~ clean
+T ~~ agg=Counter()↵for v in clean.values(): agg.update(v) ~~ sorted(agg.items())
+T ~~ pivot={b:tuple(k for k in clean if b in clean[k]) for b in sorted(agg)}↵rank=sorted(clean,key=lambda k:(-sum(clean[k].values()),len(clean[k]),k)) ~~ (pivot,rank)
+T ~~ deltas=[(k,b,agg[b]-v,len(pivot[b])) for k in rank for b,v in sorted(clean[k].items()) if v>=2] ~~ (deltas,sum(v for _,_,v,_ in deltas),tuple(observed['m3'].elements()))
+S ~~ 3.3 ~~ Dos consumidores sobre un historial de bytes ~~ from io import BytesIO↵from itertools import tee,islice↵def rows(f):↵    for line in f:↵        k,s=line.decode().strip().split('|')↵        if s: yield k,s↵f=BytesIO('m1|AC\nm2|\nm3|GT\nm1|A\nm4|C\n'.encode())↵a,b=tee(rows(f))
+T ~~ first=list(islice(a,2)) ~~ (first,f.tell())
+T ~~ x=next(a,None); y=next(b,None) ~~ (x,y,f.tell())
+T ~~ audit=[(k,len(s)) for k,s in b if k!='m1'] ~~ (audit,list(a),f.tell())
+T ~~ f.seek(0)↵g=rows(f)↵one=next(g)↵pairs=zip(g,g)↵two=next(pairs) ~~ (one,two,f.tell())
+T ~~ rest=list(pairs)↵f.seek(0)↵new=list(rows(f))↵counts={k:sum(len(s) for j,s in new if k==j) for k,_ in new} ~~ (rest,counts,len(new),len(counts))
+S ~~ 4.1 ~~ Registro de bucles con presupuesto ~~ readings=[[2,6,0,9],[5,7,1],[0,2],[8,6]]↵carry=3↵log=[]↵for i,row in enumerate(readings):↵    for j,n in enumerate(row):↵        if not n: continue↵        if carry+n>12: log.append((i,j,'stop',carry)); break↵        carry=(carry+n)%6↵    else: log.append((i,j,'ok',carry))
+T ~~ accepted=[(i,j) for i,j,status,n in log if status=='ok'] ~~ (log,accepted)
+T ~~ partials=[(i,sum(readings[i][:j+1]),n) for i,j,_,n in log if not n%2] ~~ partials
+T ~~ filtered=[]↵for i,n,q in reversed(partials):↵    if n-q>10: continue↵    filtered.append((i,n-q)) ~~ filtered
+T ~~ total=0↵used=[]↵for i,n in filtered:↵    if total+n>15: break↵    used.append(i); total+=n ~~ (used,total,i)
+T ~~ drift=[(i,j,n,max(readings[i][:j+1])) for i,j,k,n in log if i in used or (k=='stop' and j>0)] ~~ (drift,sum(a for _,_,a,_ in drift),carry)
+S ~~ 4.2 ~~ Lecturas FASTA con un cierre tardío ~~ raw=['ruido','>m1 n',' AC ','G','>m2','>m1 s','NT','A','>m3','C']↵def batches(lines):↵    key,start,b=None,-1,[]↵    for i,x in enumerate(lines):↵        x=x.strip()↵        if x.startswith('>'):↵            if key is not None: yield key,start,''.join(b)↵            key,start,b=x[1:].split()[0],i,[]↵        elif key is not None: b.append(x)↵    if key is not None: yield key,start,''.join(b)
+T ~~ rows=list(batches(raw)) ~~ rows
+T ~~ valid=[(k,i,s) for k,i,s in rows if s and 'N' not in s] ~~ valid
+T ~~ hist={k:[(i,len(s)) for j,i,s in rows if j==k] for k,_,_ in rows} ~~ hist
+T ~~ latest={k:(i,s) for k,i,s in rows if s}↵widths=[(k,i,len(s.strip('N'))) for k,(i,s) in latest.items()] ~~ widths
+T ~~ positions=[(k,i+h,x) for k,(i,s) in sorted(latest.items()) for h,x in enumerate(s) if x in 'GC'] ~~ (positions,sorted((k,len(v)) for k,v in hist.items()),len(valid))
+S ~~ 4.3 ~~ Lecturas inválidas y ventanas en posiciones originales ~~ raw=['7','0','x','-2','3','4']↵valid={}; errors=[]↵for i,x in enumerate(raw):↵    try:↵        n=int(x)↵        if n<0: raise ValueError('negativo')↵        valid[i]=12//n↵    except (ValueError,ZeroDivisionError) as e: errors.append((i,type(e).__name__))
+T ~~ spans=[(i,tuple(valid.get(j) for j in range(i,i+3))) for i in range(len(raw)-2)] ~~ (spans,errors)
+T ~~ sums=[(i,sum(x or 0 for x in w)) for i,w in spans if any(w)] ~~ sums
+T ~~ punish={i:n-sum(i<=j<i+3 for j,_ in errors) for i,n in sums} ~~ sorted(punish.items())
+T ~~ rank=sorted(punish,key=lambda j:(-punish[j],j))↵windows={i:[(j,k) for j,k in errors if i<=j<i+3] for i in rank} ~~ (rank,windows)
+T ~~ audit=[(i,punish[i],sum(valid.get(j,0) for j in range(i,i+3) if j not in dict(errors)),len(windows[i])) for i in rank if punish[i]>=0] ~~ (audit,sum(n for _,n in sums),len(valid))
+S ~~ 5.1 ~~ Propiedades y referencias cruzadas ~~ class Read:↵    def __init__(self,id,nums): self.id=id; self.v=list(nums)↵    @property↵    def total(self): return sum(self.v)↵    def add(self,n): self.v.append(n); return self.total↵a,b=Read('m1',[2,4]),Read('m2',[3])↵pin=a.add↵view=vars(a).copy()
+T ~~ first=pin(5) ~~ (first,view['v'],b.total)
+T ~~ clone=Read('m3',a.v)↵a,b=b,a↵b.add(2) ~~ (a.total,b.total,clone.total,pin.__self__.id)
+T ~~ clone.v=b.v↵now=clone.add(7) ~~ (now,b.total,view['v'] is clone.v)
+T ~~ a.add=pin↵x=a.add(1)↵del a.add↵y=a.add(1) ~~ (x,y,a.id,b.id)
+T ~~ roster=[(r.id,r.total,r.v is view['v']) for r in (a,b,clone) if r.total>=4] ~~ (sorted(roster),a.total+b.total+clone.total,vars(b)['v'] is clone.v)
+S ~~ 5.2 ~~ Fábricas y contador compartido ~~ class Sample:↵    history=[]; scale=2↵    def __init__(self,k,n): self.k=k; self.n=n; self.history.append(k)↵    @classmethod↵    def make(cls,k,n): return cls(k,cls.scale*n)↵    def __len__(self): return self.n↵class Read(Sample): scale=3↵a,b=Sample.make('m1',2),Read.make('m2',2)↵factory=b.make
+T ~~ before=(len(a),len(b),Sample.history[:]) ~~ before
+T ~~ Read.history=Sample.history[:]↵c=factory('m3',3) ~~ (len(c),Read.history,Sample.history)
+T ~~ a.history=Read.history↵del Read.scale↵d=factory('m4',2) ~~ (len(d),a.history,Sample.history)
+T ~~ Read.__len__=lambda self:self.n+1↵order=sorted((a,b,c,d),key=lambda obj:(-len(obj),obj.k)) ~~ [(o.k,len(o)) for o in order]
+T ~~ del Read.history↵late=factory('m5',1)↵combined={k:tuple(o.k for o in [*order,late] if (o.history is Sample.history)==k) for k in (False,True)} ~~ (combined,a.history,tuple(Sample.history),len(late))
+S ~~ 5.3 ~~ Reglas polimórficas con un panel ~~ class Base:↵    def __init__(self,k,n): self.k=k; self.n=n↵    def result(self): return self.n↵class Offset(Base):↵    def result(self): return super().result()+3↵class Scale(Base):↵    def result(self): return super().result()*2↵class A(Offset,Scale): pass↵class B(Scale,Offset): pass↵rows=[A('m1',2),B('m2',2),Base('m3',4)]
+T ~~ initial=[(o.k,o.result()) for o in rows] ~~ initial
+T ~~ saved=[o.result for o in rows]↵rows[0].n+=1 ~~ [f() for f in saved]
+T ~~ panel=list(rows)↵rows[1]=Scale('m4',7)↵panel[-1]=rows[1] ~~ ([o.k for o in panel],saved[1].__self__.k)
+T ~~ Offset.result=lambda self:super(Offset,self).result()-1↵ranking=sorted(panel,key=lambda o:(-o.result(),o.k)) ~~ [(o.k,o.result()) for o in ranking]
+T ~~ totals={t.__name__:sum(o.result() for o in panel if isinstance(o,t)) for t in (Base,Offset,Scale)} ~~ (totals,[f() for f in saved],ranking[0].k)
+S ~~ 6.1 ~~ Calendario y argumentos del inventario ~~ import argparse↵from pathlib import PurePosixPath as Path↵from datetime import date,timedelta↵p=argparse.ArgumentParser()↵p.add_argument('--day',type=date.fromisoformat,default='2024-02-28')↵p.add_argument('--span',type=int,default=3)↵p.add_argument('--ext',action='append',default=[])↵opts=p.parse_args(['--ext','fa','--ext','tsv'])↵paths=[Path(s) for s in ['2024-02-28/m1.fa','2024-02-29/m2.fa.gz','2024-03-01/m3.tsv','2024-03-03/m4.fa']]
+T ~~ dated=[(x,date.fromisoformat(x.parent.name)) for x in paths] ~~ [(x.name,(d-opts.day).days) for x,d in dated]
+T ~~ within=[x for x,d in dated if 0<=(d-opts.day).days<opts.span] ~~ [x.name for x in within]
+T ~~ retained=[x for x in within if any(z[1:] in opts.ext for z in x.suffixes)] ~~ [x.as_posix() for x in retained]
+T ~~ order=sorted(retained,key=lambda x:(-date.fromisoformat(x.parent.name).toordinal(),len(x.suffixes)))↵labels={x.with_suffix('').stem:x.parent.name for x in order} ~~ list(labels.items())
+T ~~ nxt=p.parse_args(['--span','2','--ext','fa'])↵audit=[(x.stem,(d-nxt.day).days,len(x.suffixes)) for x,d in dated if x in retained and (d-nxt.day).days<nxt.span and any(z[1:] in nxt.ext for z in x.suffixes)] ~~ (audit,labels,opts.span)
+S ~~ 6.2 ~~ Tabla de réplicas y campos ausentes ~~ import csv↵from io import StringIO↵raw='id,n,note\nm1,4,"a,b"\nm2,0,\nm1,6,leaf,extra\nm3\nm4,5,ok\n'↵reader=csv.DictReader(StringIO(raw),restkey='_more',restval='ausente')↵first=next(reader)↵all_rows=[first,*reader]
+T ~~ counts=[(r['id'],r['n'],len(r.get('_more',[]))) for r in all_rows] ~~ (counts,reader.line_num)
+T ~~ clean={r['id']:(int(r['n']),r['note']) for r in all_rows if r['n'].isdigit()} ~~ clean
+T ~~ out=StringIO()↵w=csv.DictWriter(out,['id','n'],extrasaction='ignore',lineterminator='\n')↵w.writeheader()↵w.writerows(r for r in all_rows if r['n'].isdigit()) ~~ out.getvalue().splitlines()
+T ~~ out.seek(0)↵readback=list(csv.DictReader(out))↵sums={k:sum(int(r['n']) for r in readback if r['id']==k) for k in clean} ~~ sums
+T ~~ audit=[(k,n-clean[k][0],len(clean[k][1])) for k,n in sorted(sums.items()) if n or clean[k][1]] ~~ (audit,[r['id'] for r in all_rows if r.get('_more')],len(readback)-len(clean))
+S ~~ 6.3 ~~ Migración en memoria de medidas persistentes ~~ import json↵source='{"rows":[["m1",0],["m2",null],["m1",3],["m3","4"],["m4",false],["m2",2]],"version":1}'↵data=json.loads(source)↵def value(x): return None if type(x) is bool or x is None else int(x)↵history={}↵for k,v in data['rows']: history.setdefault(k,[]).append(value(v))
+T ~~ observed={k:sum(v for v in seq if v is not None) for k,seq in history.items() if any(v is not None for v in seq)} ~~ (history,observed)
+T ~~ out={'version':2,'rows':sorted(observed.items()),'empty':[k for k in history if k not in observed]}↵loaded=json.loads(json.dumps(out)) ~~ (loaded['rows'],out['rows']==loaded['rows'])
+T ~~ last={k:next((v for v in reversed(seq) if v is not None),None) for k,seq in history.items()} ~~ sorted(last.items())
+T ~~ trail={k:(n-last[k],history[k].count(None)) for k,n in loaded['rows'] if last[k] is not None} ~~ trail
+T ~~ present={k for k,seq in history.items() if any(v is not None and v>=0 for v in seq)}↵audit=sorted((k,v[0],len(history[k])) for k,v in trail.items() if k in present) ~~ (audit,sorted(set(history)-present),sum(observed.values()),data['version'])
+S ~~ 7.1 ~~ Ventanas solapadas en fragmentos cortos ~~ import re↵data=['AACTAA','CATA','NNAA','GAAA','ACTA','GG']↵whole=re.compile(r'[ACGT]{3,6}')↵slide=re.compile(r'(?=(A[ACGT]A))')↵run=re.compile(r'A{1,3}[CT]?')
+T ~~ accepted=[s for s in data if whole.fullmatch(s)] ~~ accepted
+T ~~ hits={s:[(m.start(),m.group(1)) for m in slide.finditer(s)] for s in accepted} ~~ hits
+T ~~ weights={s:sum(len(x) for x in run.findall(s)) for s in accepted} ~~ weights
+T ~~ rank=sorted(accepted,key=lambda s:(-len(hits[s]),weights[s],s))↵extra=[s for s in data if s not in rank and re.search(r'A{2}$',s)] ~~ (rank,extra)
+T ~~ audit=[(s,weights[s],sum(i for i,_ in hits[s]),int(bool(re.search(r'^A',s)))) for s in rank if hits[s] or weights[s]>=3] ~~ (audit,[len(s) for s in extra])
+S ~~ 7.2 ~~ Grupos opcionales y posiciones conservadas ~~ import re↵raw='m7=AG/03 m2=TC @m7=G/4 m4=CA/0 m7=TT/1'↵pat=re.compile(r'(?P<id>m\d+)=(?P<seq>[ACGT]+)(?:/(?P<n>\d+))?')↵matches=list(pat.finditer(raw))
+T ~~ clean=[m for m in matches if m.start()==0 or raw[m.start()-1]!='@'] ~~ [m.group(0) for m in clean]
+T ~~ material=[(m['id'],m['seq'],int(m['n'] or 0),m.span('n')) for m in clean] ~~ material
+T ~~ latest={k:(seq,n,span) for k,seq,n,span in material} ~~ sorted(latest.items())
+T ~~ totals={k:sum(n for j,_,n,_ in material if j==k) for k in latest}↵rank=sorted(latest,key=lambda i:(-totals[i],latest[i][2],i)) ~~ (totals,rank)
+T ~~ audit=[(k,totals[k]-n,raw[a:b] if a>=0 else '-',seq[::-1]) for k in rank for seq,n,(a,b) in [latest[k]]] ~~ (audit,[m['id'] for m in matches if m not in clean],len(material))
+S ~~ 7.3 ~~ Cabeceras multilinea y sustitución con grupos ~~ import re↵raw='>m1 [A]\nAC / GT\n>m2\nN N\n>m1 [B]\nA A\n>m4 [A]\nTT\n'↵p=re.compile(r'^>(m\d+)(?: \[([AB])\])?$',re.M)↵ms=list(p.finditer(raw))↵end=[m.start() for m in ms[1:]]+[len(raw)]
+T ~~ body=[re.sub(r'[^ACGT]','',raw[m.end():i]) for m,i in zip(ms,end)] ~~ [(m[1],s) for m,s in zip(ms,body)]
+T ~~ rendered,n=p.subn(lambda m:'@'+m[1]+':'+(m[2] or '-'),raw) ~~ (re.findall(r'^@([^\n]+)',rendered,re.M),n)
+T ~~ selected=[(m[1],m[2],s) for m,s in zip(ms,body) if s and len(s)>=2] ~~ selected
+T ~~ latest={k:(g,s) for k,g,s in selected}↵regions={g:sum(x.count('A') for _,j,x in selected if j==g) for g,_ in latest.values()} ~~ (latest,regions)
+T ~~ audit=[(k,g,regions[g],re.sub(r'(A)\1+',r'\1',s),sum(m[1]==k for m in ms)) for k,(g,s) in sorted(latest.items())] ~~ (audit,n-len(selected))
+S ~~ 8.1 ~~ Celdas HTML recibidas en fragmentos ~~ from html.parser import HTMLParser↵class Read(HTMLParser):↵    def __init__(self): super().__init__(); self.key=None; self.buf=[]; self.rows=[]↵    def handle_starttag(self,k,a):↵        if k=='td': self.key=dict(a).get('data-id',''); self.buf=[]↵    def handle_data(self,d):↵        if self.key is not None: self.buf.append(d)↵    def handle_endtag(self,k):↵        if k=='td' and self.key is not None:↵            self.rows.append((self.key,''.join(self.buf).strip())); self.key=None↵p=Read(); p.feed('<td data-id="m1">AC &amp;')
+T ~~ first=(p.key,len(p.rows)) ~~ first
+T ~~ p.feed(' GT</td><td>0</td><td data-id="m2"><b>C</b>G</td>') ~~ p.rows
+T ~~ old=p.rows[:]↵p.feed('<td data-id="m1"> A </td>')↵p.close() ~~ (old[-1],p.rows[-1])
+T ~~ live={k:v for k,v in p.rows if k and v}↵hits={k:sum(x==k for x,_ in p.rows) for k in live} ~~ (live,hits)
+T ~~ audit=[(k,len(v),hits[k],sum(e in 'GC' for e in v)) for k,v in sorted(live.items())] ~~ (audit,[len(v) for k,v in p.rows if not k],p.key is None)
+S ~~ 8.2 ~~ Reconciliación de un árbol con espacio de nombres ~~ from xml.etree import ElementTree as ET↵ns={'b':'urn:reads'}↵doc='<r xmlns="urn:reads"><g k="p"><x id="m1">A<b>C</b>G</x><x id="m2"/></g><x id="m1">TT</x><g k="q"><x id="m3"> C </x></g></r>'↵root=ET.fromstring(doc)↵nodes=root.findall('.//b:x',ns)↵before=[(x.get('id'),''.join(x.itertext()).strip()) for x in nodes]
+T ~~ grouped={g.get('k'):[e.get('id') for e in g.findall('b:x',ns)] for g in root.findall('b:g',ns)} ~~ (grouped,before)
+T ~~ b=nodes[0].find('b:b',ns)↵b.text='TT'; b.tail='A'; nodes[1].text='0' ~~ [''.join(x.itertext()).strip() for x in nodes]
+T ~~ copy=ET.fromstring(ET.tostring(root))↵direct=root.find('b:x',ns)↵root.remove(direct) ~~ (len(root.findall('.//b:x',ns)),len(copy.findall('.//b:x',ns)),direct.text)
+T ~~ current={e.get('id'):''.join(e.itertext()).strip() for e in root.findall('.//b:x',ns)}↵old=dict(before) ~~ current
+T ~~ audit=[(k,sum(x.get('id')==k for x in copy.findall('.//b:x',ns)),len(v)-len(old[k])) for k,v in sorted(current.items()) if v] ~~ (audit,grouped,b.tail)
+S ~~ 8.3 ~~ Memoria y auditoría de eventos XML ~~ from xml.etree.ElementTree import iterparse↵from io import StringIO↵xml='<r><g id="a"><x id="m1">AC</x><x id="m2"/></g><g id="b"><x id="m1">GT</x><x id="m3">CG</x></g></r>'↵stack=[]; rows=[]; groups=[]↵for kind,e in iterparse(StringIO(xml),events=('start','end')):↵    if kind=='start': stack.append(e)↵    else:↵        if e.tag=='x': rows.append((stack[-2].get('id'),e.get('id'),e.text or '')); e.clear()↵        if e.tag=='g': groups.append((e.get('id'),len(e))); e.clear()↵        stack.pop()
+T ~~ sizes=[(b,k,len(s)) for b,k,s in rows] ~~ (sizes,groups)
+T ~~ final={k:(b,s) for b,k,s in rows if s} ~~ final
+T ~~ by={g:sum(len(s) for b,s in final.values() if b==g) for g,_ in groups} ~~ by
+T ~~ old=[(e.get('id'),sum(len(child.text or '') for child in e)) for _,e in iterparse(StringIO(xml)) if e.tag=='g'] ~~ old
+T ~~ audit=[(g,n,n-by[g],dict(groups)[g]) for g,n in old if g in by] ~~ (audit,len(stack),sorted((k,len(v[1])) for k,v in final.items()))
+S ~~ 9.1 ~~ Enlaces relativos, parámetros y auditoría ~~ from urllib.parse import urlsplit,urljoin,parse_qsl,urlencode↵base='https://example.org/cat/run/index.html?mode=all'↵refs=['../r?id=m1&n=5','?id=m2&n=','./r?id=m3&id=m1#detail','../../r?id=m4&n=0','../r?id=m3&n=4']↵pages=[urlsplit(urljoin(base,u)) for u in refs]↵params=[parse_qsl(p.query,keep_blank_values=True) for p in pages]
+T ~~ table=[(p.path,p.fragment,len(q)) for p,q in zip(pages,params)] ~~ table
+T ~~ last={dict(q)['id']:(p.path,dict(q).get('n')) for p,q in zip(pages,params)} ~~ last
+T ~~ normal=[p._replace(query=urlencode(sorted(q)),fragment='').geturl() for p,q in zip(pages,params)] ~~ normal[1:3]
+T ~~ freq={p.path:sum(y.path==p.path for y in pages) for p in pages}↵empty=[(i,dict(q).get('n','-')) for i,q in enumerate(params) if not dict(q).get('n')] ~~ (sorted(freq.items()),empty)
+T ~~ audit=[(k,freq[path],sum(('id',k) in q for q in params),int(n) if n not in (None,'') else None) for k,(path,n) in sorted(last.items())] ~~ (audit,len(set(normal)),empty)
+S ~~ 9.2 ~~ Cliente de catálogo con estados simulados ~~ import json↵responses={1:[(502,'json',b'{}'),(200,'json',b'{"ids":["m1","m3"],"next":2}')],2:[(200,'txt',b'?'),(200,'json',b'{"ids":["m2","m3"],"next":3}')],3:[(204,'',b'')]}↵page=1; log=[]; cache={}↵while page in responses:↵    for status,kind,body in responses[page]:↵        log.append((page,status,kind))↵        if status==204: page=None; break↵        if status!=200 or kind!='json': continue↵        obj=json.loads(body); cache[page]=obj['ids']; page=obj['next']; break↵    else: break
+T ~~ trail=[(p,s) for p,s,_ in log] ~~ trail
+T ~~ ids=[k for values in cache.values() for k in values]↵unique=list(dict.fromkeys(ids)) ~~ (unique,page)
+T ~~ hits={k:tuple(p for p,r in cache.items() if k in r) for k in unique} ~~ hits
+T ~~ non_json=[(p,s) for p,s,k in log if k!='json' or s>=500]↵cnts={p:sum(q==p for q,_,_ in log) for p in responses} ~~ (non_json,cnts)
+T ~~ audit=[(k,r[-1],ids.count(k),sum(cnts[p]-1 for p in r)) for k,r in sorted(hits.items()) if len(r)>1 or r[0]>1] ~~ (audit,sorted(cache),len(log)-len(cache))
+S ~~ 9.3 ~~ Despacho local y registros ausentes ~~ from urllib.parse import urlsplit,parse_qs↵db={'m1':4,'m2':0}↵reqs=[('GET','/m?id=m1&id=m2'),('POST','/m?id=m1&n=3'),('POST','/m?id=m3&n=7'),('GET','/m?id=m3'),('GET','/m?id='),('PUT','/m?id=m2'),('GET','/lost')]↵def dispatch(method,uri):↵    p=urlsplit(uri); q=parse_qs(p.query,keep_blank_values=True); k=q.get('id',[''])[-1]↵    if p.path!='/m': return 404,None↵    if method not in ('GET','POST'): return 405,None↵    if not k: return 400,None↵    if method=='GET': return (200,db[k]) if k in db else (404,None)↵    if k in db: return 409,k↵    db[k]=int(q['n'][0]); return 201,k
+T ~~ out=[dispatch(m,u) for m,u in reqs] ~~ out
+T ~~ codes={status:sum(s==status for s,_ in out) for status,_ in out} ~~ sorted(codes.items())
+T ~~ created={k:db[k] for code,k in out if code==201}↵suspect=[(i,u,code) for i,((m,u),(code,v)) in enumerate(zip(reqs,out)) if code>=400] ~~ (created,suspect)
+T ~~ second=[dispatch(m,u) for m,u in reqs[:4]] ~~ second
+T ~~ changes=[(i,s,t) for i,((s,_),(t,_)) in enumerate(zip(out,second)) if s!=t]↵score=sum(v for s,v in out+second if s==200) ~~ (changes,score,sorted(db.items()))
+S ~~ 10.1 ~~ Uniones de tabla puente y filas repetidas ~~ import sqlite3↵c=sqlite3.connect(':memory:')↵c.execute('PRAGMA foreign_keys=ON')↵c.executescript("CREATE TABLE s(id TEXT PRIMARY KEY); CREATE TABLE t(k TEXT PRIMARY KEY); CREATE TABLE st(id TEXT REFERENCES s(id),k TEXT REFERENCES t(k),PRIMARY KEY(id,k)); INSERT INTO s VALUES('m1'),('m2'),('m3'); INSERT INTO t VALUES('A'),('B'),('C');")↵pairs=[('m1','A'),('m1','C'),('m2','C'),('m2','C'),('m4','A'),('m3','B')]↵bad=[]↵for pair in pairs:↵    try: c.execute('INSERT INTO st VALUES(?,?)',pair)↵    except sqlite3.IntegrityError: bad.append(pair)
+T ~~ baseline=c.execute('SELECT * FROM st ORDER BY id,k').fetchall() ~~ (baseline,bad)
+T ~~ counts=c.execute('SELECT id,COUNT(k) FROM s LEFT JOIN st USING(id) GROUP BY id ORDER BY id').fetchall() ~~ counts
+T ~~ c.execute("INSERT INTO s VALUES('m4')"); c.execute("INSERT INTO st VALUES('m4','A')")↵next=c.execute('SELECT k,COUNT(*) FROM st GROUP BY k ORDER BY k').fetchall() ~~ next
+T ~~ pivot=c.execute('SELECT a.id,b.id,a.k FROM st a JOIN st b ON a.k=b.k AND a.id<b.id ORDER BY 1,2,3').fetchall() ~~ pivot
+T ~~ c.execute("DELETE FROM st WHERE id='m1' AND k='C'")↵final=c.execute('SELECT id,COUNT(k) FROM s LEFT JOIN st USING(id) GROUP BY id ORDER BY 1').fetchall()↵audit=[(k,n-dict(counts).get(k,0)) for k,n in final] ~~ (audit,sorted(set(bad)&set(baseline)),len(pivot))
+S ~~ 10.2 ~~ Transacciones por lote y recuperación selectiva ~~ import sqlite3↵c=sqlite3.connect(':memory:')↵c.execute('CREATE TABLE r(id TEXT PRIMARY KEY,n INTEGER CHECK(n>=0))')↵c.execute("INSERT INTO r VALUES('m1',5)"); c.commit()↵batches=[[('m2',4),('m3',2)],[('m4',8),('m2',9)],[('m5',0),('m6',-1)],[('m7',3)]]↵log=[]↵for i,batch in enumerate(batches):↵    try:↵        with c:c.executemany('INSERT INTO r VALUES(?,?)',batch)↵    except sqlite3.IntegrityError: log.append(i)
+T ~~ first=c.execute('SELECT id,n FROM r ORDER BY id').fetchall() ~~ (first,log)
+T ~~ cursor=c.execute('SELECT n FROM r ORDER BY id')↵head=cursor.fetchone(); tail=cursor.fetchmany(2) ~~ (head,tail,cursor.fetchall())
+T ~~ c.execute('SAVEPOINT s'); c.execute("INSERT INTO r VALUES('m4',8)")↵expected=c.execute('SELECT SUM(n) FROM r').fetchone()[0] ~~ (expected,c.in_transaction)
+T ~~ c.execute('ROLLBACK TO s'); c.execute('RELEASE s')↵with c: c.executemany('INSERT OR IGNORE INTO r VALUES(?,?)',batches[1]+batches[2])↵final=c.execute('SELECT id,n FROM r ORDER BY id').fetchall() ~~ final
+T ~~ delta=[(k,n) for k,n in final if (k,n) not in first]↵audit=c.execute('SELECT COUNT(*),SUM(n) FROM r').fetchone() ~~ (delta,audit,c.total_changes,expected-sum(n for _,n in first))
+S ~~ 10.3 ~~ Clasificación por grupo tras dos filtros ~~ import sqlite3↵c=sqlite3.connect(':memory:')↵c.executescript("CREATE TABLE gr(id TEXT); CREATE TABLE data(id TEXT,b TEXT,n INTEGER); INSERT INTO gr VALUES('A'),('B'),('C'),('D'); INSERT INTO data VALUES('m1','A',4),('m2','A',4),('m3','A',0),('m4','B',7),('m5','B',NULL),('m6','D',NULL);")↵base='WITH f AS (SELECT * FROM data WHERE n>=?), stats AS (SELECT gr.id,COUNT(f.id) AS k,SUM(f.n) AS total FROM gr LEFT JOIN f ON gr.id=f.b GROUP BY gr.id) '
+T ~~ before=c.execute(base+'SELECT id,k,total FROM stats ORDER BY id',(1,)).fetchall() ~~ before
+T ~~ ranks=c.execute(base+'SELECT id,DENSE_RANK() OVER(ORDER BY total DESC) FROM stats ORDER BY id',(1,)).fetchall() ~~ ranks
+T ~~ later=c.execute(base+'SELECT id,k,COALESCE(total,0) FROM stats WHERE k>=? ORDER BY 3 DESC,1',(0,2)).fetchall() ~~ later
+T ~~ nulls=c.execute('SELECT b,COUNT(*)-COUNT(n) FROM data GROUP BY b ORDER BY b').fetchall()↵filtered=c.execute(base+'SELECT id,k,COALESCE(total,0) FROM stats ORDER BY id',(5,)).fetchall() ~~ (nulls,filtered)
+T ~~ audit=[(k,dict(ranks)[k],dict(nulls).get(k,0),n-m,(total or 0)-current) for (k,n,total),(_,m,current) in zip(before,filtered)] ~~ (audit,later,len(filtered))
+S ~~ 11.1 ~~ Proyección de un dot plot y recorte ~~ a,b='ACTGCA','CTACG'↵dx,dy=7,5↵origin=(3,29)↵dots=[(i,j) for i,x in enumerate(a) for j,y in enumerate(b) if x==y]↵coords=[(origin[0]+i*dx,origin[1]-j*dy) for i,j in dots]
+T ~~ near=[(i,j) for i,j in dots if abs(i-j)<=2] ~~ (len(dots),near)
+T ~~ cropped=[(x,y) for x,y in coords if 10<=x<=30 and y>=10] ~~ cropped
+T ~~ back=[((x-origin[0])//dx,(origin[1]-y)//dy) for x,y in cropped] ~~ back
+T ~~ count={i:sum(p==i for p,q in back) for i in range(len(a))}↵rank=sorted(count,key=lambda i:(-count[i],i)) ~~ (count,rank)
+T ~~ audit=[(i,a[i],sum(j for p,j in back if p==i),sum((p,j) in near for p,j in back if p==i)) for i in rank if count[i]>0] ~~ (audit,sum(x*y for x,y in cropped),len(set(near)&set(back)))
+S ~~ 11.2 ~~ Rectángulos, escalado y clics de un SVG ~~ from xml.etree import ElementTree as ET↵r=ET.fromstring('<svg viewBox="0 0 32 22"><g transform="translate(4 5)"><rect id="a" x="3" y="1" width="13" height="9"/><rect id="b" x="20" y="8" width="12" height="14"/></g><rect id="c" x="2" y="9" width="9" height="8"/></svg>')↵g=r.find('g'); dx,dy=map(int,g.get('transform')[10:-1].split()); _,_,W,H=map(int,r.get('viewBox').split())↵items=[(n,dx,dy) for n in g.findall('rect')]+[(r.find('rect'),0,0)]
+T ~~ boxes={n.get('id'):(int(n.get('x'))+a,int(n.get('y'))+b,int(n.get('width')),int(n.get('height'))) for n,a,b in items} ~~ boxes
+T ~~ clip={k:(max(0,x),max(0,y),min(x+w,W),min(y+h,H)) for k,(x,y,w,h) in boxes.items()} ~~ clip
+T ~~ area={k:max(0,r-l)*max(0,b-t) for k,(l,t,r,b) in clip.items()}↵pixels={k:tuple(2*i for i in coords) for k,coords in clip.items() if area[k]>0} ~~ (area,pixels)
+T ~~ clicks=[(20,16),(55,38),(11,19)]↵target=[tuple(k for k,(l,t,r,b) in pixels.items() if l<=x<r and t<=y<b) for x,y in clicks] ~~ target
+T ~~ rank=sorted(area,key=lambda k:(-area[k],clip[k][1],k))↵audit=[(k,area[k],sum(k in h for h in target),boxes[k][2]*boxes[k][3]-area[k]) for k in rank] ~~ (audit,len([h for h in target if h]),sum(area.values())*4)
+S ~~ 11.3 ~~ Auditoría completa desde lectura hasta informe ~~ import re,sqlite3↵from collections import Counter↵src='>m1 a\nAC\n>m2 b\nNN\n>m1 b\nG G\n>m3 a\nTA\n>m4 b\nC A N\n'↵heads=list(re.finditer(r'^>(m\d+) ([ab])$',src,re.M))↵parts=[(m[1],m[2],re.sub(r'[^ACGT]','',src[m.end():end])) for m,end in zip(heads,[m.start() for m in heads[1:]]+[len(src)])]↵c=sqlite3.connect(':memory:')↵c.execute('CREATE TABLE d(id TEXT,b TEXT,ng INTEGER,n INTEGER)')↵c.executemany('INSERT INTO d VALUES(?,?,?,?)',[(k,b,sum(x in 'GC' for x in s),len(s)) for k,b,s in parts])
+T ~~ by=c.execute('SELECT id,SUM(ng),SUM(n),COUNT(*) FROM d GROUP BY id ORDER BY id').fetchall() ~~ by
+T ~~ ratios={k:round(100*g/n,1) if n else None for k,g,n,count in by} ~~ ratios
+T ~~ latest={k:(b,s) for k,b,s in parts if s}↵groups=Counter(b for b,s in latest.values()) ~~ (latest,sorted(groups.items()))
+T ~~ chart=[(k,i*15,90-round(rate*0.7)) for i,(k,rate) in enumerate(sorted(((k,p) for k,p in ratios.items() if p is not None),key=lambda x:(-x[1],x[0])))]↵avg={b:round(100*g/n) for b,g,n in c.execute('SELECT b,SUM(ng),SUM(n) FROM d WHERE n>0 GROUP BY b')} ~~ (chart,avg)
+T ~~ audit=[(k,latest[k][0],y,ratios[k]-avg[latest[k][0]],next(n for q,_,n,_ in by if q==k)) for k,x,y in chart] ~~ (audit,[k for k,v in ratios.items() if v is None],sum(groups.values()))
