@@ -1,7 +1,7 @@
 "use strict";
 
 const modules = JSON.parse(document.getElementById("course-data").textContent);
-const VERSION = "4.1";
+const VERSION = "4.2";
 const PROFILE_VERSION = 4;
 const PRACTICE = 94;
 const EXAM = 6;
@@ -267,6 +267,13 @@ function navigateButton(action, text, iconName = "", cls = "primary", extra = ""
     return `<button type="button" data-action="${action}" class="btn ${cls}" ${extra}>${iconName ? icon(iconName) : ""}<span>${escapeHtml(text)}</span></button>`;
 }
 
+function playControl(label, {href, action, lessonId, disabled = false}) {
+    const name = escapeHtml(label);
+    const attrs = `class="btn primary play-control" aria-label="${name}" title="${name}"`;
+    if (href) return `<a ${attrs} href="${href}">${icon("play")}</a>`;
+    return `<button ${attrs} type="button" data-action="${action}" ${lessonId ? `data-id="${lessonId}"` : ""} ${disabled ? "disabled" : ""}>${icon(disabled ? "lock" : "play")}</button>`;
+}
+
 function brand(extra = "") {
     return `<a href="#ruta" class="brand ${extra}" aria-label="BioPy Lab, inicio"><span class="brand-mark">${icon("dna")}</span><span class="brand-name">BioPy<span> Lab</span></span></a>`;
 }
@@ -352,13 +359,13 @@ function dashboard() {
     const pending = errors().length;
     const here = currentLesson();
     const tribute = document.getElementById("hero-template").innerHTML;
-    const startLabel = t.done === lessons.length ? "Ver mi progreso" : t.all ? "Continuar mi ruta" : "Empezar primera lección";
+    const startLabel = t.all ? "Continuar mi ruta" : "Empezar primera lección";
     return shell(`
         <section class="hero" aria-labelledby="course-title"><div class="hero-copy">
          <div class="eyebrow">${modules.length} módulos · ${questions.size} retos</div>
          <h1 id="course-title">Domina Python para <span>bioinformática.</span></h1>
          <p>Practica con secuencias, archivos y datos de laboratorio. Supera cada prueba de dominio para avanzar.</p>
-         ${button(startLabel, "play", t.done === lessons.length ? "#progreso" : lessonUrl(here))}
+         ${t.done === lessons.length ? button("Ver mi progreso", "chart", "#progreso") : playControl(startLabel, {href:lessonUrl(here)})}
         </div><div class="hero-art" aria-hidden="true">${tribute}<span class="base">A&nbsp; T</span><span class="base">C&nbsp; G</span><span class="base">G</span></div></section>
         <div class="dashboard">
           <section aria-labelledby="route-title"><div class="section-heading"><div><h2 id="route-title">Ruta de aprendizaje</h2><p>${PER_LESSON} retos por lección. Acierta 6 de 6 en Dios extremo para avanzar.</p></div><span class="route-count">${lessons.length} lecciones</span></div>
@@ -423,25 +430,29 @@ function lessonPage(lesson) {
         start = tier.end + 1;
         return `<li class="level-row ${i === levels.length - 1 ? "level-extreme" : ""}"><span class="level-range">${range}</span><div><strong>${tier.name}</strong><p>${tier.detail}</p></div></li>`;
     }).join("");
-    return shell(`${back("#ruta","Ruta de aprendizaje")}
+    return shell(`<div class="lesson-page">${back("#ruta","Ruta de aprendizaje")}
       ${pageHead(lesson.title, lesson.overview, `Módulo ${lesson.m + 1} · Lección ${lesson.n + 1} de 3`)}
       <div class="lesson-layout">
+        <section class="panel stage" aria-labelledby="practice-stage">
+          <div class="stage-copy"><h2 id="practice-stage">Práctica guiada</h2>
+            <p>${p}/${PRACTICE} resueltos. ${practiceLabel === "Reanudar práctica" ? "Continúa donde lo dejaste." : "Si fallas, practica con datos nuevos antes de avanzar."}</p>
+          </div>
+          ${playControl(practiceLabel, {action:"practice", lessonId:lesson.id})}
+        </section>
         <section class="panel"><h2>Antes de practicar</h2><p>${escapeHtml(lesson.tip)}</p>${codeDisplay(lesson.example)}
           <div class="caption">Lectura relacionada · pp. ${escapeHtml(lesson.pages)} del libro</div>
           <h2 class="ladder-title">${PER_LESSON} retos progresivos</h2><ol class="level-ladder">${ladder}</ol>
         </section>
-        <div class="stages">
-         <section class="panel stage ${p === PRACTICE ? "complete" : ""}"><span class="tile-icon">${icon(p === PRACTICE ? "check" : "play")}</span><div>
-          <h2>Práctica guiada</h2><p>${p}/${PRACTICE} resueltos. Si fallas, practica con datos nuevos antes de avanzar.</p>
-          ${navigateButton("practice", practiceLabel, "play", p === PRACTICE ? "secondary" : "primary", 'data-id="' + lesson.id + '"')}</div></section>
-         <section class="panel stage ${p < PRACTICE ? "locked" : done ? "complete" : ""}"><span class="tile-icon">${icon(p < PRACTICE ? "lock" : "medal")}</span><div>
-           <h2>Prueba · Dios extremo</h2><p>${done ? "Lección dominada." : "Acierta 6 de 6 a la primera en el mismo intento."} ${p < PRACTICE ? "Se abre al resolver toda la práctica." : ""}</p>
-           ${navigateButton("exam", examLabel, p < PRACTICE ? "lock" : "right", p < PRACTICE ? "primary" : "secondary",
-                'data-id="' + lesson.id + '"' + (p < PRACTICE ? " disabled" : ""))}
-           ${test ? `<p class="caption">Mejor resultado: ${test.best}/${EXAM} · ${test.tries} ${either(test.tries, "intento", "intentos")}</p>` : ""}</div></section>
-         ${done && next ? button("Siguiente lección", "right", lessonUrl(next)) : ""}
-        </div>
-      </div>`, "ruta");
+        ${done && next ? `<div class="action-row">${button("Siguiente lección", "right", lessonUrl(next), "secondary")}</div>` : ""}
+        <section class="panel stage" aria-labelledby="exam-stage">
+          <div class="stage-copy">
+            <h2 id="exam-stage">Prueba · Dios extremo</h2>
+            <p>${done ? "Lección dominada." : "Acierta 6 de 6 a la primera en el mismo intento."} ${p < PRACTICE ? "Se abre al resolver toda la práctica." : ""}</p>
+            ${test ? `<p class="caption">Mejor resultado: ${test.best}/${EXAM} · ${test.tries} ${either(test.tries, "intento", "intentos")}</p>` : ""}
+          </div>
+          ${playControl(examLabel, {action:"exam", lessonId:lesson.id, disabled:p < PRACTICE})}
+        </section>
+      </div></div>`, "ruta");
 }
 
 function practiceOrder(s, q) {
@@ -728,7 +739,7 @@ function reportPage(report) {
     if (mode === "practice") {
         title = "¡Práctica completada!";
         summary = "Ya puedes abrir Dios extremo. El caso nuevo tiene seis retos acumulativos.";
-        actions = navigateButton("exam","Ir a la prueba de dominio","right","primary",'data-id="' + lessonId + '"') +
+        actions = playControl("Ir a la prueba de dominio", {action:"exam", lessonId}) +
             button("Volver a la lección","left",lessonUrl(lesson),"secondary");
     } else if (mode === "exam") {
         title = score === EXAM ? "¡Lección dominada!" : "Prueba por superar";
@@ -736,7 +747,7 @@ function reportPage(report) {
             `Has acertado ${score} de ${EXAM} a la primera. Revisa los retos y vuelve a intentarlo con datos distintos.`;
         actions = score === EXAM ?
             button(next ? "Siguiente lección" : "Ver mi progreso","right",next ? lessonUrl(next) : "#progreso") :
-            navigateButton("exam","Reintentar la prueba","right","primary",'data-id="' + lessonId + '"') + button("Abrir repaso","history","#repaso","secondary");
+            playControl("Reintentar la prueba", {action:"exam", lessonId}) + button("Abrir repaso","history","#repaso","secondary");
     } else {
         title = "Repaso completado";
         summary = `Has acertado ${score} de ${total} a la primera y completado las variantes de recuperación.${errors().length ? " Los retos pendientes siguen en tu cuaderno." : " Tu cuaderno está al día."}`;
@@ -761,7 +772,7 @@ function reviewPage() {
     const resume = !!profile.sessions.review;
     return shell(`${pageHead("Cuaderno de errores", "Vuelve a resolver los retos que fallaste. Cada acierto los retira del cuaderno.")}
         ${pending.length || resume ? `<section class="panel"><div class="panel-header">${icon("history")}<h2>${pending.length} ${either(pending.length,"reto pendiente","retos pendientes")}</h2></div>
-        <div class="action-row">${navigateButton("review", resume ? "Reanudar repaso" : "Empezar repaso", "play")}</div>
+        <div class="action-row">${playControl(resume ? "Reanudar repaso" : "Empezar repaso", {action:"review"})}</div>
         <div class="review-list">${pending.map(q => `<div class="review-row">${escapeHtml(q.prompt)}<small>${escapeHtml(q.lesson.title)} · ${types[q.type][0]}</small></div>`).join("")}</div></section>` :
         `<section class="empty"><span class="tile-icon">${icon("check")}</span><h2>Cuaderno al día</h2><p>Las respuestas fallidas que registres en la práctica o la evaluación aparecerán aquí.</p>
           ${button("Continuar la ruta","right",lessonUrl(currentLesson()))}</section>`}`, "repaso");
