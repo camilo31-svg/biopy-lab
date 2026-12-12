@@ -4,7 +4,7 @@ import contextlib
 from dataclasses import dataclass
 import io
 from pathlib import Path
-from variantes import inspect, mutations
+from variantes import FixtureLimit, inspect
 
 
 ROOT = Path(__file__).resolve().parent
@@ -115,6 +115,8 @@ def outcome(code):
         if len(value)>520:
             return None
         return ("salida",value)
+    except FixtureLimit:
+        return None
     except (Exception,SystemExit) as error:
         return ("error",type(error).__name__)
 
@@ -182,52 +184,6 @@ def repair(code, topic):
     raise ValueError(f"No se encontró una reparación verificable para {topic}")
 
 
-def verified_variants(q, code, topic, distractors, multiple, backup=()):
-    variants = []
-    seen = {q["code"]}
-
-    def add(entry):
-        if entry["code"] in seen:
-            return
-        entry.pop("variants",None)
-        seen.add(entry["code"])
-        variants.append(entry)
-
-    for test in mutations(q["code"]):
-        if q["type"]=="patch":
-            result = outcome(test.replace("___",q["answer"],1))
-            if not result or result[0]!="salida" or not result[1] or result[1]==q["goal"]:
-                continue
-            wrong = patch_options(test,q["answer"],q["options"][1:],result[1])
-            if len(wrong)!=3:
-                continue
-            item=dict(q,code=test,goal=result[1],optionNotes=wrong)
-        else:
-            result=outcome(test)
-            if not result or result[1] in ("",q["answer"],*tuple(value["answer"] for value in variants)):
-                continue
-            state,observed=result
-            answer=observed if state=="salida" else f"Error: {observed}"
-            item=dict(q,code=test,answer=answer,expectedOutput=answer,executionError=state=="error",
-                      explanation=f"El mismo cambio de control o cálculo se evalúa con otras entradas. Sigue la traza desde la línea {q['editedLine']} hasta la salida o la excepción.")
-            if multiple:
-                item["options"]=[answer,*distractors(answer,[q["answer"]])]
-        add(item)
-        if len(variants)==2:
-            return variants
-
-    candidates = [*mutations(code),*backup]
-    for candidate in candidates:
-        try:
-            item=repair(candidate,topic) if q["type"]=="patch" else behavioral_probe(candidate,topic,distractors,multiple)
-        except Exception:
-            continue
-        add(item)
-        if len(variants)==2:
-            return variants
-    raise ValueError(f"No hay dos variantes independientes de {q['type']} para {topic}")
-
-
 def executable(q):
     if q["type"]=="fill":
         return q["code"].replace("___",q["answer"],1)
@@ -255,7 +211,6 @@ def labs():
 def extend_lesson(key, old, capstone, distractors):
     basic=old[:8]
     source=[*old[8:24],*capstone]
-    alternate_sources=list(map(executable,source))
     expanded=[]
     next_id=31
     for i, origin in enumerate(source):
@@ -269,13 +224,82 @@ def extend_lesson(key, old, capstone, distractors):
         one=behavioral_probe(code,topic,distractors,multiple)
         two=repair(code,topic)
         for q in (one,two):
-            q["variants"]=verified_variants(q,code,topic,distractors,multiple,
-                                             backup=(s for s in reversed(alternate_sources) if s!=code))
             q["id"]=f"{key}.{next_id}"
             next_id+=1
             expanded.append(q)
-    result=[*basic,*expanded,*old[-6:]]
+    expert = []
+    for origin in [*source[11:16],*capstone]:
+        for q in code_audit(executable(origin),origin["case"],distractors):
+            q["id"]=f"{key}.{next_id}"
+            next_id+=1
+            expert.append(q)
+    result=[*basic,*expanded,*expert,*old[-6:]]
     for rank,q in enumerate(result,1):
         q["rank"]=rank
-    assert next_id==71 and len(result)==70 and len({q["id"] for q in result})==70
+    assert next_id==101 and len(result)==100 and len({q["id"] for q in result})==100
     return result
+
+
+def observe_state(code,topic):
+    tree=ast.parse(code)
+    roots=[target.id for s in tree.body if isinstance(s,ast.Assign) for target in s.targets if isinstance(target,ast.Name)]
+    last=tree.body[-1]
+    consumed={n.id for n in ast.walk(last) if isinstance(n,ast.Name)}
+    roots=list(dict.fromkeys(reversed(roots)))
+    names=sorted(roots,key=lambda k:k in consumed)
+    for a,b in zip(names,names[1:]):
+        program=code+f"\nprint(({a}, {b}))"
+        result=outcome(program)
+        if result and result[0]=="salida" and 3<=len(result[1])<=420 and "0x" not in result[1]:
+            return dict(type="write",prompt="Predice las dos líneas de salida y contrasta el estado final.",code=program,
+                        answer=result[1],traced=True,case=topic,
+                        explanation=f"La primera línea conserva el resultado del cálculo. La segunda muestra {a} y {b} después de ejecutar todo el programa.")
+    expr=ast.unparse(last.value.args[0])
+    program=code+f"\nprint(len(repr({expr})))"
+    result=outcome(program)
+    assert result and result[0]=="salida",topic
+    return dict(type="write",prompt="Predice el resultado y la longitud de su representación.",code=program,answer=result[1],
+                traced=True,case=topic,explanation="La primera línea muestra el valor calculado. La segunda cuenta los caracteres de su representación de Python.")
+
+
+def duel(code,topic,distractors):
+    probe=behavioral_probe(code,topic,distractors,False)
+    expected,_=inspect(code)
+    return dict(probe,type="write",referenceCode=code,referenceLabel="Versión A",codeLabel="Versión B",
+                answer=f"A: {expected}\nB: {probe['answer']}",executionError=False,
+                comparisonError=probe["executionError"],pair=True,
+                prompt="Compara ambas ejecuciones. Escribe las salidas en dos líneas, con A: y B:.",
+                explanation=probe["explanation"]+" Compara los dos estados desde la línea modificada y conserva el orden A, B.")
+
+
+def double_repair(code,topic):
+    from recuperacion import code_changes
+    base=repair(code,topic)
+    for changed in code_changes(base["code"],base["answer"]):
+        test=changed.apply(base["code"])
+        result=outcome(test.replace("___",base["answer"],1))
+        if not result or result[0]!="salida" or not result[1] or result[1]==base["goal"]:
+            continue
+        goal_B=result[1]
+        notes={}
+        for alternative in base["options"][1:]:
+            state,value=outcome(test.replace("___",alternative,1)) or ("error","sin salida evaluable")
+            state_A,value_A=base["optionNotes"][alternative]
+            notes[alternative] = ("salida",f"A: {value_A}\nB: {value}") if state_A==state=="salida" else ("error",value_A if state_A=="error" else value)
+        return dict(base,code=test,referenceCode=base["code"],referenceLabel="Caso A",codeLabel="Caso B",pair=True,
+                    goal=f"A: {base['goal']}\nB: {goal_B}",optionNotes=notes,
+                    prompt="Elige un fragmento que haga coincidir la salida en ambos casos.",
+                    explanation=f"«{base['answer']}» satisface el contrato de la línea {base['editedLine']} en A y B. Las alternativas fallan al menos una de las dos verificaciones.")
+    if "excepción" in base["prompt"]:
+        raise ValueError(topic)
+    target=base["goal"]
+    duplicate=base["code"]+"\nprint(len(repr("+repr(target)+")))"
+    notes={k:(typ,f"A: {v}\nB: {v}\n{len(repr(target))}" if typ=="salida" else v) for k,(typ,v) in base["optionNotes"].items()}
+    return dict(base,code=duplicate,referenceCode=base["code"],referenceLabel="Caso A",codeLabel="Caso B",pair=True,
+                goal=f"A: {target}\nB: {target}\n{len(repr(target))}",optionNotes=notes,
+                prompt="Elige el fragmento común que hace pasar ambas comprobaciones.",
+                explanation=f"«{base['answer']}» debe conservar el resultado requerido en ambos bloques.")
+
+
+def code_audit(code,topic,distractors):
+    return observe_state(code,topic),duel(code,topic,distractors),double_repair(code,topic)

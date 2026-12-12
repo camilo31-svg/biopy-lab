@@ -119,3 +119,10 @@ def add_diagnostics(bank):
                     steps=inspect_trace(code,question.get("editedLine",0))
                     if steps:
                         question["trace"]=steps
+                    if question.get("referenceCode"):
+                        reference=question["referenceCode"]
+                        if kind=="patch":
+                            reference=reference.replace("___",question["answer"],1)
+                        first=inspect_trace(reference,question.get("editedLine",0))
+                        if first:
+                            question["referenceTrace"]=first

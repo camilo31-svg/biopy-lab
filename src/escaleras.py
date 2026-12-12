@@ -1,7 +1,6 @@
 """Construye retos acumulativos y verifica las salidas con Python."""
 import ast
 from pathlib import Path
-from variantes import attach_variants
 
 
 ROOT = Path(__file__).resolve().parent
@@ -108,4 +107,3 @@ def extend_bank(modules, run_example):
                 q["id"] = f'{key}.{q["rank"]}'
             lesson["questions"] = [*base, *extras[key]]
             assert sorted(q["rank"] for q in lesson["questions"]) == list(range(1, 31))
-    attach_variants(modules, distractors)

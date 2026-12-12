@@ -1,9 +1,9 @@
 "use strict";
 
 const modules = JSON.parse(document.getElementById("course-data").textContent);
-const VERSION = "3.0";
-const PROFILE_VERSION = 3;
-const PRACTICE = 64;
+const VERSION = "4.0";
+const PROFILE_VERSION = 4;
+const PRACTICE = 94;
 const EXAM = 6;
 const PER_LESSON = PRACTICE + EXAM;
 const levels = [
@@ -12,7 +12,8 @@ const levels = [
     {end:38, name:"Análisis", detail:"Rastrea estados y verifica el efecto de cambios en el código."},
     {end:54, name:"Casos límite", detail:"Diagnostica resultados y excepciones en programas encadenados."},
     {end:64, name:"Laboratorio experto", detail:"Revisa y repara un caso nuevo con varias dependencias."},
-    {end:70, name:"Dios extremo", detail:"Interpreta un caso nuevo en seis pasos, con salidas exactas."},
+    {end:94, name:"Auditoría de código", detail:"Contrasta dos ejecuciones, sigue estados y verifica reparaciones con varios casos."},
+    {end:100, name:"Dios extremo", detail:"Interpreta un caso nuevo en seis pasos, con salidas exactas."},
 ];
 const levelOf = rank => levels.find(level => rank <= level.end);
 const lessons = modules.flatMap((module, m) => module.lessons.map((lesson, n) =>
@@ -22,7 +23,8 @@ const questions = new Map(lessons.flatMap(lesson => lesson.questions.map(q =>
     [q.id, Object.assign(q, {lesson, phase:q.rank <= PRACTICE ? "practice" : "exam"})])));
 const app = document.getElementById("app");
 const KEY = "biopylab.progress.v1";
-const DAILY_GOAL = 5;
+const DEFAULT_GOAL = 5;
+const validGoal = value => Number.isInteger(value) && value >= 1 && value <= 100;
 const modes = {practice:"Práctica guiada", exam:"Dios extremo", review:"Repaso de errores"};
 const types = {
     output:["Predice la salida", "terminal"], write:["Escribe la salida", "terminal"],
@@ -54,6 +56,7 @@ const paths = {
     flame:'<path d="M13 3c1 5 5 6 5 11a6 6 0 0 1-12 0c0-3 2-5 4-7 0 3 1 4 2 4 2-2 2-5 1-8z"/><path d="M10 19c-2-3 0-5 2-6 0 2 2 2 2 4 0 2-2 3-4 2z"/>',
     bolt:'<path d="m13 2-8 12h6l-1 8 9-12h-6z"/>',
     target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    edit:'<path d="m4 20 1-5L16 4l4 4L9 19zm10-14 4 4"/>',
     lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/>',
     check:'<path d="m5 12 5 5L20 7"/>',
     cross:'<path d="m6 6 12 12M18 6 6 18"/>',
@@ -68,6 +71,8 @@ const paths = {
     upload:'<path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/>',
     plus:'<path d="M12 5v14M5 12h14"/>',
     minus:'<path d="M5 12h14"/>',
+    moon:'<path d="M20 15a8.6 8.6 0 0 1-11-11 8.7 8.7 0 1 0 11 11z"/>',
+    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/>',
 };
 
 function icon(name, cls = "") {
@@ -85,17 +90,18 @@ const examQuestions = lesson => lesson.questions.slice(PRACTICE);
 const lessonUrl = lesson => "#leccion/" + lesson.id;
 const either = (n, single, multiple) => n === 1 ? single : multiple;
 
-function restoreResults(results, accepts) {
+function restoreResults(results, accepts, keepVariants = true) {
     if (!Array.isArray(results)) return [];
-    return results.slice(0, 12).filter(r => accepts(r?.id)).map(r => ({
+    return results.slice(0, 12).filter(r => accepts(r?.id) && (keepVariants || !r.variant)).map(r => ({
         id:r.id, answer:typeof r.answer === "string" ? r.answer.slice(0, 3000) : "",
         correct:r.correct === true, variant:count(r.variant) % 3
     }));
 }
 
 function hydrate(source) {
-    const state = {version:PROFILE_VERSION, attempts:{}, tests:{}, days:{}, sessions:{}, report:null};
-    if (![1,2,PROFILE_VERSION].includes(source?.version)) return state;
+    const state = {version:PROFILE_VERSION, goal:DEFAULT_GOAL, attempts:{}, tests:{}, days:{}, sessions:{}, report:null};
+    if (![1,2,3,PROFILE_VERSION].includes(source?.version)) return state;
+    if (validGoal(source.goal)) state.goal=source.goal;
     for (const id of questions.keys()) {
         const row = source.attempts?.[id];
         if (row && (count(row.right) || count(row.wrong))) {
@@ -116,7 +122,7 @@ function hydrate(source) {
         Object.hasOwn(modes,report.mode) && (report.mode === "review" || lessonById.has(report.lessonId))) {
         const total = Math.min(PER_LESSON,count(report.total));
         if (total) state.report = {mode:report.mode, lessonId:report.lessonId, total, score:Math.min(count(report.score),total),
-            results:restoreResults(report.results,id => questions.has(id))};
+            results:restoreResults(report.results,id => questions.has(id),source.version === PROFILE_VERSION)};
     }
     if (!source.sessions || typeof source.sessions !== "object") return state;
     for (const [key, s] of Object.entries(source.sessions)) {
@@ -124,18 +130,18 @@ function hydrate(source) {
         const validKey = key === "review" && s?.mode === "review" ||
             validLesson && ["practice", "exam"].includes(s.mode) && key === s.mode + "/" + s.lessonId;
         if (!validKey || !Array.isArray(s.queue) || !s.queue.length || s.queue.length > PER_LESSON) continue;
-        if (source.version === 1 && s.mode === "exam") continue;
+        if (source.version < PROFILE_VERSION && s.mode !== "practice") continue;
         if (source.version < PROFILE_VERSION && s.mode === "practice") {
             const lesson = lessonById.get(s.lessonId);
             const missing = practiceQuestions(lesson).filter(q => !state.attempts[q.id]?.right);
             if (!missing.length) continue;
             const queue = missing.map(q => q.id);
-            const keepDraft = queue[0] === s.queue[0];
+            const keepDraft = queue[0] === s.queue[0] && !s.retries && !s.variantStart;
             state.sessions[key] = {
                 mode:"practice", lessonId:lesson.id, queue, total:queue.length, results:[],
                 answer:keepDraft && typeof s.answer === "string" ? s.answer.slice(0, 3000) : "",
                 ordered:[], checked:keepDraft && s.checked === false && questions.get(queue[0]).type !== "order" ? false : null,
-                seed:count(s.seed), retries:keepDraft ? count(s.retries) : 0, variantStart:0,
+                seed:count(s.seed), retries:queue[0] === s.queue[0] ? count(s.retries) : 0, variantStart:0,
             };
             continue;
         }
@@ -269,6 +275,20 @@ function versionLabel() {
     return `<span class="version-tag" aria-label="Versión ${VERSION}">v${VERSION}</span>`;
 }
 
+function darkModeControl() {
+    const dark = colorTheme.current() === "dark";
+    return `<button type="button" class="theme-toggle icon-button" data-action="theme" aria-label="Modo oscuro" aria-pressed="${dark}" title="${dark ? "Activar modo claro" : "Activar modo oscuro"}">${icon(dark ? "sun" : "moon")}</button>`;
+}
+
+window.addEventListener("biopy-theme", () => {
+    const control = app.querySelector('[data-action="theme"]');
+    if (!control) return;
+    const dark = colorTheme.current() === "dark";
+    control.setAttribute("aria-pressed", String(dark));
+    control.title = dark ? "Activar modo claro" : "Activar modo oscuro";
+    control.innerHTML = icon(dark ? "sun" : "moon");
+});
+
 function navigateList(active, mobile = false) {
     return navItems.map(([id, name, long, short]) => {
         const pending = id === "repaso" ? errors().length : 0;
@@ -290,7 +310,7 @@ function shell(content, active) {
         <div><header class="topbar"><div class="crumb"><span>Laboratorio</span>${icon("chevron")}<strong>${section}</strong></div>
           ${brand("mobile-brand")}<div class="top-metrics">${versionLabel()}
           <span class="metric streak" title="Racha de días consecutivos">${icon("flame")}${days} ${either(days, "día", "días")}</span>
-          <span class="metric" title="Experiencia">${icon("bolt")}${t.xp} XP</span></div>
+          <span class="metric" title="Experiencia">${icon("bolt")}${t.xp} XP</span>${darkModeControl()}</div>
         </header><main id="contenido" tabindex="-1" class="content">${content}</main></div>
         <nav class="mobile-nav" aria-label="Navegación principal">${navigateList(active, true).join("")}</nav></div>`;
 }
@@ -324,6 +344,7 @@ function moduleCard(module, m, done) {
 function dashboard() {
     const t = totals();
     const today = profile.days[dateKey()] || 0;
+    const goal = profile.goal;
     const pending = errors().length;
     const here = currentLesson();
     const tribute = document.getElementById("hero-template").innerHTML;
@@ -343,8 +364,10 @@ function dashboard() {
             <section class="panel"><div class="panel-header">${icon("chart")}<h2>Tu progreso</h2></div>
             <div class="progress-body"><div class="ring" style="--fill:${t.percent}%"><strong>${t.percent}%</strong></div>
             <div><div class="big-number">${t.done}<span> / ${lessons.length}</span></div><p>lecciones dominadas</p></div></div></section>
-            <section class="panel goal"><div class="panel-header">${icon("target")}<h2>Meta diaria</h2></div><div class="goal-row"><p>Retos resueltos hoy</p><span class="goal-count">${Math.min(today, DAILY_GOAL)}/${DAILY_GOAL}</span></div>
-              ${bar(Math.min(today, DAILY_GOAL), DAILY_GOAL, "Meta diaria")}<p>${today >= DAILY_GOAL ? "¡Meta cumplida!" : `Te quedan ${DAILY_GOAL - today} ${either(DAILY_GOAL - today, "reto", "retos")}.`}</p></section>
+            <section class="panel goal"><div class="panel-header">${icon("target")}<h2>Meta diaria</h2>
+                <button class="goal-edit icon-button" data-action="goal" type="button" aria-label="Configurar meta diaria" title="Configurar meta diaria">${icon("edit")}</button></div>
+              <div class="goal-row"><p>Retos resueltos hoy</p><span class="goal-count">${today}/${goal}</span></div>
+              ${bar(Math.min(today, goal), goal, "Meta diaria")}<p>${today >= goal ? "¡Meta cumplida!" : `Te quedan ${goal - today} ${either(goal - today, "reto", "retos")}.`}</p></section>
             <section class="panel review-panel"><div class="panel-header">${icon("history")}<h2>Cuaderno de errores</h2></div>
             <p>${pending ? `${pending} ${either(pending, "reto pendiente", "retos pendientes")} de repasar.` : "Aquí aparecerán tus respuestas fallidas."}</p>
             <a class="panel-link" href="#repaso">Abrir cuaderno ${icon("right")}</a></section>
@@ -435,7 +458,7 @@ function getAnswer(s, q) {
 
 function variantOf(base, index) {
     if (!index) return {...base, variant:0};
-    return {...base, trace:[], editedLine:0, ...base.variants[index - 1], variant:index};
+    return {...base, trace:[], referenceTrace:[], editedLine:0, ...base.variants[index - 1], variant:index};
 }
 
 function activeQuestion(session) {
@@ -479,6 +502,7 @@ function answerField(s, q) {
     if (q.type === "order") return orderField(s, q, disabled);
     if (q.type === "fill" || q.type === "write") {
         const hint = q.type === "fill" ? "Escribe solo lo que va en el hueco." :
+            q.referenceCode ? "Usa una línea para A y otra para B. Si un bloque falla, indica Error: y el nombre de la excepción." :
             q.expectedOutput ? "Escribe la salida de Python o el nombre de la excepción, si la hay." :
             "Usa el formato de Python y respeta mayúsculas y saltos de línea.";
         const field = q.type === "write" ?
@@ -543,12 +567,15 @@ function mismatchFor(q, given) {
 }
 
 function executionWalk(q) {
-    if (!q.trace?.length) return "";
+    if (!q.trace?.length && !q.referenceTrace?.length) return "";
     const captions={entrada:"Argumentos al entrar",estado:"Estado después de la línea",retorno:"Valor devuelto",excepción:"Excepción observada"};
-    return `<details class="execution-walk" open><summary>Traza paso a paso</summary><ol>
-      ${q.trace.map(([line,scope,kind,value]) => `<li><div><span class="trace-line">L${line}</span><strong>${captions[kind]}</strong>
+    const list = (trace,label="") => `${label ? `<h3>${escapeHtml(label)}</h3>` : ""}<ol>
+      ${trace.map(([line,scope,kind,value]) => `<li><div><span class="trace-line">L${line}</span><strong>${captions[kind]}</strong>
         ${scope!=="<module>" ? `<code class="trace-scope">${escapeHtml(scope)}</code>` : ""}</div>
-        <pre>${escapeHtml(value)}</pre></li>`).join("")}</ol></details>`;
+        <pre>${escapeHtml(value)}</pre></li>`).join("")}</ol>`;
+    return `<details class="execution-walk" open><summary>Traza paso a paso</summary>
+       ${q.referenceTrace?.length ? list(q.referenceTrace,q.referenceLabel || "Versión A") : ""}
+       ${q.trace?.length ? list(q.trace,q.codeLabel || "") : ""}</details>`;
 }
 
 function errorBreakdown(q, given, main = false) {
@@ -588,13 +615,15 @@ function exercise(key, s) {
     return `<div class="practice-shell"><header class="practice-nav"><div class="practice-nav-inner">
         <a class="icon-button" href="${lesson ? lessonUrl(lesson) : "#repaso"}" title="Salir y guardar" aria-label="Salir y guardar">${icon("cross")}</a>
         <div class="practice-nav-info"><div class="practice-label"><span>${modes[s.mode]}${lesson ? " · " + escapeHtml(lesson.title) : ""}</span><span>${done}/${s.total} ${doneLabel}</span></div>
-        ${bar(done,s.total,modes[s.mode])}</div>${versionLabel()}<span class="metric" title="Experiencia">${icon("bolt")}${totals().xp} XP</span>
+        ${bar(done,s.total,modes[s.mode])}</div>${versionLabel()}<span class="metric" title="Experiencia">${icon("bolt")}${totals().xp} XP</span>${darkModeControl()}
       </div></header>
       <main class="question-content" id="contenido" tabindex="-1">
         <section class="question-card" aria-labelledby="question-title"><div class="question-top">${icon(name)}<div class="eyebrow">${label}</div><span class="challenge-rank ${q.rank > PRACTICE ? "extreme" : ""}">${q.rank}/${PER_LESSON} · ${tier.name}</span></div>
           <h1 id="question-title" tabindex="-1">${escapeHtml(q.prompt)}</h1>
           ${q.case || s.retries ? `<p class="case-title">${s.retries ? '<strong>Variante de recuperación</strong>' : ""}${q.case ? `<span>${escapeHtml(q.case)}</span>` : ""}</p>` : ""}
-          ${codeDisplay(q.code, q.code?.startsWith("SELECT ") ? "SQL" : "Python", q.editedLine)}
+          ${s.retries && q.context ? `<p class="recovery-instruction">${escapeHtml(q.context)}</p>` : ""}
+          ${q.referenceCode ? codeDisplay(q.referenceCode,q.referenceLabel || "Versión A") : ""}
+          ${codeDisplay(q.code, q.codeLabel || (q.code?.startsWith("SELECT ") ? "SQL" : "Python"), q.editedLine)}
           ${q.goal ? `<div class="question-goal"><strong>Salida requerida</strong><pre>${escapeHtml(q.goal)}</pre></div>` : ""}
           ${answerField(s,q)}${feedback(s,q)}
         </section></main>
@@ -825,10 +854,27 @@ function mergeProfile(incoming) {
     persist();
 }
 
+const goalDialog = document.getElementById("goal-dialog");
+const goalInput = document.getElementById("goal-input");
+document.getElementById("goal-cancel").addEventListener("click", () => goalDialog.close());
+document.getElementById("goal-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const value = goalInput.valueAsNumber;
+    if (!validGoal(value)) return;
+    profile.goal = value;
+    persist();
+    goalDialog.close();
+    renderRoute({focus:false,scroll:false});
+    app.querySelector('[data-action="goal"]')?.focus({preventScroll:true});
+    notice(`Meta diaria guardada · ${value} ${either(value,"reto","retos")} al día.`);
+});
+
 app.addEventListener("click", event => {
     const button = event.target.closest("button[data-action]");
     if (!button || button.disabled) return;
     const {action, id, index, value} = button.dataset;
+    if (action === "theme") {colorTheme.toggle(); return;}
+    if (action === "goal") {goalInput.value = profile.goal; goalDialog.showModal(); goalInput.focus(); return;}
     if (action === "module") {
         const m = Number(id);
         const expanded = button.getAttribute("aria-expanded") === "true";
@@ -894,7 +940,8 @@ document.getElementById("import-file").addEventListener("change", async event =>
     try {
         if (file.size > 2000000) throw new Error("archivo grande");
         const incoming = JSON.parse(await file.text());
-        if (![1,2,PROFILE_VERSION].includes(incoming?.version) || !incoming.attempts || !incoming.tests) throw new Error("formato");
+        if (![1,2,3,PROFILE_VERSION].includes(incoming?.version) || !incoming.attempts || !incoming.tests) throw new Error("formato");
+        if (validGoal(incoming.goal)) profile.goal = incoming.goal;
         mergeProfile(hydrate(incoming));
         renderRoute({focus:false,scroll:false});
         notice("Progreso importado.");

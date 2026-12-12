@@ -4,13 +4,31 @@ import io
 import json
 from pathlib import Path
 from argparse import ArgumentParser
+from shutil import copyfile
 from escaleras import distractors as trace_distractors, extend_bank
 from laboratorios import extend_lesson, labs
 from trazas import add_diagnostics
+from recuperacion import attach_protocol
 
 
 ROOT = Path(__file__).resolve().parent
 OUTPUTS = ROOT.parent / "outputs"
+WEB_ASSETS = (
+    "app.webmanifest", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png",
+)
+
+
+def write_web_version(html, target):
+    links = (
+        '  <link rel="manifest" href="./app.webmanifest">\n'
+        '  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">\n'
+    )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(html.replace("</head>", links + "</head>", 1), encoding="utf-8")
+    for name in WEB_ASSETS:
+        asset = target.parent / name
+        asset.parent.mkdir(parents=True, exist_ok=True)
+        copyfile(ROOT / name, asset)
 
 
 def unfold(text):
@@ -87,6 +105,7 @@ def read_bank():
         for n, lesson in enumerate(chapter["lessons"], 1):
             key = f"{m}.{n}"
             lesson["questions"] = extend_lesson(key,lesson["questions"],projects[key],trace_distractors)
+    attach_protocol(modules,trace_distractors)
     add_diagnostics(modules)
     return modules
 
@@ -94,6 +113,7 @@ def read_bank():
 if __name__ == "__main__":
     args = ArgumentParser(description="Construye la aplicación estática BioPy Lab.")
     args.add_argument("--output",default=OUTPUTS / "BioPy Lab.html",type=Path)
+    args.add_argument("--web",action="store_true",help="Incluye el manifiesto y los iconos para la web.")
     options = args.parse_args()
     bank = read_bank()
     payload = json.dumps(bank, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
@@ -101,6 +121,8 @@ if __name__ == "__main__":
     html = (ROOT / "app.html").read_text(encoding="utf-8")
     for name, value in {
         "STYLESHEET": (ROOT / "styles.css").read_text(encoding="utf-8"),
+        "THEME_SCRIPT": (ROOT / "theme.js").read_text(encoding="utf-8"),
+        "FAVICON": base64.b64encode((ROOT / "icons/favicon-32.png").read_bytes()).decode("ascii"),
         "HERO_IMAGE": img,
         "COURSE_DATA": payload,
         "APP_SCRIPT": (ROOT / "app.js").read_text(encoding="utf-8"),
@@ -108,6 +130,9 @@ if __name__ == "__main__":
         assert f"%%{name}%%" in html
         html = html.replace(f"%%{name}%%", value)
     target = options.output
-    target.parent.mkdir(exist_ok=True,parents=True)
-    target.write_text(html, encoding="utf-8")
+    if options.web:
+        write_web_version(html,target)
+    else:
+        target.parent.mkdir(exist_ok=True,parents=True)
+        target.write_text(html, encoding="utf-8")
     print(f"{len(bank)} módulos, {sum(len(m['lessons']) for m in bank)} lecciones, {sum(len(l['questions']) for m in bank for l in m['lessons'])} retos. {target.stat().st_size:,} bytes.")
