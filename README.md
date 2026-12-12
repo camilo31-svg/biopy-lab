@@ -1,4 +1,4 @@
-# BioPy Lab 4.2
+# BioPy Lab 4.2.1
 
 [Abrir BioPy Lab](https://camilo31-svg.github.io/biopy-lab/)
 

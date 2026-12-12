@@ -1,7 +1,7 @@
 "use strict";
 
 const modules = JSON.parse(document.getElementById("course-data").textContent);
-const VERSION = "4.2";
+const VERSION = "4.2.1";
 const PROFILE_VERSION = 4;
 const PRACTICE = 94;
 const EXAM = 6;
