@@ -113,12 +113,15 @@ def add_diagnostics(bank):
                     kind=question["type"]
                     if kind not in {"write","output","fill","patch","order"}:
                         continue
+                    trace_source=question.pop("_traceSource",None)
                     code=question["answer"] if kind=="order" else question["code"]
                     if kind in {"patch","fill"}:
                         code=code.replace("___",question["answer"],1)
-                    steps=inspect_trace(code,question.get("editedLine",0))
+                    steps=inspect_trace(trace_source or code,0 if trace_source else question.get("editedLine",0))
                     if steps:
                         question["trace"]=steps
+                        if trace_source:
+                            question["traceCode"]=trace_source
                     if question.get("referenceCode"):
                         reference=question["referenceCode"]
                         if kind=="patch":

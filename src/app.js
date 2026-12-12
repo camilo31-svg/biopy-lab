@@ -1,19 +1,19 @@
 "use strict";
 
 const modules = JSON.parse(document.getElementById("course-data").textContent);
-const VERSION = "5.0";
-const PROFILE_VERSION = 5;
-const PROFILE_VERSIONS = [1,2,3,4,PROFILE_VERSION];
+const VERSION = "5.1";
+const PROFILE_VERSION = 6;
+const PROFILE_VERSIONS = [1,2,3,4,5,PROFILE_VERSION];
 const PRACTICE = 94;
 const EXAM = 6;
 const PER_LESSON = PRACTICE + EXAM;
 const levels = [
     {end:8, name:"Fundamentos", detail:"Lee expresiones y reconoce el comportamiento básico."},
-    {end:23, name:"Aplicación", detail:"Sigue datos, predice cambios y repara operaciones concretas."},
+    {end:23, name:"Aplicación", detail:"Sigue el código de la lección con distintas entradas y casos límite."},
     {end:38, name:"Análisis", detail:"Rastrea estados y verifica el efecto de cambios en el código."},
     {end:54, name:"Casos límite", detail:"Diagnostica resultados y excepciones en programas encadenados."},
     {end:64, name:"Laboratorio experto", detail:"Revisa y repara un caso nuevo con varias dependencias."},
-    {end:94, name:"Auditoría de código", detail:"Contrasta dos ejecuciones, sigue estados y verifica reparaciones con varios casos."},
+    {end:94, name:"Auditoría de código", detail:"Compara implementaciones, verifica reparaciones y diseña pruebas de la operación estudiada."},
     {end:100, name:"Dios extremo", detail:"Audita un caso nuevo en seis retos de código."},
 ];
 const levelOf = rank => levels.find(level => rank <= level.end);
@@ -438,7 +438,7 @@ function lessonPage(lesson) {
           ${playControl(practiceLabel, {action:"practice", lessonId:lesson.id})}
         </section>
         <section class="panel"><h2>Antes de practicar</h2><p>${escapeHtml(lesson.tip)}</p>${codeDisplay(lesson.example)}
-          <div class="caption">Lectura relacionada · pp. ${escapeHtml(lesson.pages)} del libro</div>
+          <div class="caption">Lectura del libro · pp. ${escapeHtml(lesson.pages)}</div>
           <h2 class="ladder-title">${PER_LESSON} retos progresivos</h2><ol class="level-ladder">${ladder}</ol>
         </section>
         ${done && next ? `<div class="action-row">${button("Siguiente lección", "right", lessonUrl(next), "secondary")}</div>` : ""}
@@ -471,7 +471,7 @@ function getAnswer(s, q) {
 
 function variantOf(base, index) {
     if (!index) return {...base, variant:0};
-    return {...base, trace:[], referenceTrace:[], editedLine:0, ...base.variants[index - 1], variant:index};
+    return {...base, trace:[], referenceTrace:[], traceCode:"", editedLine:0, ...base.variants[index - 1], variant:index};
 }
 
 function activeQuestion(session) {
@@ -493,7 +493,7 @@ function grade(q, answer) {
         if (q.traced && /^[[(\{]/.test(expected)) {
             const canonical = value => JSON.stringify((value.match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[\w.]+|[^\s]/g) || []).map(token =>
                 /^['"]/.test(token) ? ["string",token.slice(1,-1)] : token));
-            return canonical(expected) === canonical(given);
+            return expected.split("\n").map(canonical).join("\n") === given.split("\n").map(canonical).join("\n");
         }
         return false;
     }
@@ -559,6 +559,13 @@ function mismatchFor(q, given) {
     if (q.type==="patch") {
         const state=q.optionNotes?.[given];
         if (!state) return `Revisa el fragmento de la línea ${q.editedLine}. Tu elección cambia la operación que produce la salida requerida.`;
+        if (state[0]==="pruebas") {
+            const targets=q.goal.split("\n");
+            const observed=state[1].split("\n");
+            const first=targets.findIndex((line,i) => line!==observed[i]);
+            return first<0 ? "Compara tu fragmento con las salidas requeridas." :
+                `Con tu fragmento se obtiene «${observed[first]}». En esa prueba se pedía «${targets[first]}».`;
+        }
         if (state[0]==="error") return `Tu elección provoca ${state[1]} al ejecutar el programa. El fragmento esperado completa la línea ${q.editedLine} y permite obtener la salida pedida.`;
         return `Con tu fragmento el programa imprime ${state[1] || "una salida vacía"}. ${firstDifference(q.goal,state[1])}`;
     }
@@ -588,6 +595,7 @@ function executionWalk(q) {
         ${scope!=="<module>" ? `<code class="trace-scope">${escapeHtml(scope)}</code>` : ""}</div>
         <pre>${escapeHtml(value)}</pre></li>`).join("")}</ol>`;
     return `<details class="execution-walk" open><summary>Traza paso a paso</summary>
+       ${q.traceCode ? codeDisplay(q.traceCode,"Caso de prueba corregido") : ""}
        ${q.referenceTrace?.length ? list(q.referenceTrace,q.referenceLabel || "Versión A") : ""}
        ${q.trace?.length ? list(q.trace,q.codeLabel || "") : ""}</details>`;
 }
