@@ -1,4 +1,4 @@
-# BioPy Lab 4.0
+# BioPy Lab 4.1
 
 [Abrir BioPy Lab](https://camilo31-svg.github.io/biopy-lab/)
 
@@ -8,7 +8,7 @@ El currículo se basa en *Bioinformatics Programming Using Python*, de Mitchell 
 
 El progreso se guarda en el navegador. Exporta una copia desde **Mi progreso** para continuar en otro dispositivo.
 
-Puedes cambiar entre el tema claro y oscuro en la barra superior y ajustar la meta diaria en la ruta. El sitio también incluye un icono para el acceso directo que añadas a tu pantalla de inicio.
+Desde la barra superior puedes cambiar entre tema claro y oscuro o elegir una escala de texto y código con el botón **Aa**. También puedes ajustar la meta diaria en la ruta. El sitio incluye un icono para el acceso directo que añadas a tu pantalla de inicio.
 
 ## Compilar
 

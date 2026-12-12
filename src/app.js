@@ -1,7 +1,7 @@
 "use strict";
 
 const modules = JSON.parse(document.getElementById("course-data").textContent);
-const VERSION = "4.0";
+const VERSION = "4.1";
 const PROFILE_VERSION = 4;
 const PRACTICE = 94;
 const EXAM = 6;
@@ -280,6 +280,10 @@ function darkModeControl() {
     return `<button type="button" class="theme-toggle icon-button" data-action="theme" aria-label="Modo oscuro" aria-pressed="${dark}" title="${dark ? "Activar modo claro" : "Activar modo oscuro"}">${icon(dark ? "sun" : "moon")}</button>`;
 }
 
+function textSizeControl() {
+    return `<button type="button" class="text-size-toggle icon-button" data-action="text-size" aria-label="Tamaño de letra" aria-haspopup="dialog" aria-controls="text-size-dialog" title="Tamaño de letra">Aa</button>`;
+}
+
 window.addEventListener("biopy-theme", () => {
     const control = app.querySelector('[data-action="theme"]');
     if (!control) return;
@@ -310,7 +314,7 @@ function shell(content, active) {
         <div><header class="topbar"><div class="crumb"><span>Laboratorio</span>${icon("chevron")}<strong>${section}</strong></div>
           ${brand("mobile-brand")}<div class="top-metrics">${versionLabel()}
           <span class="metric streak" title="Racha de días consecutivos">${icon("flame")}${days} ${either(days, "día", "días")}</span>
-          <span class="metric" title="Experiencia">${icon("bolt")}${t.xp} XP</span>${darkModeControl()}</div>
+          <span class="metric" title="Experiencia">${icon("bolt")}${t.xp} XP</span>${textSizeControl()}${darkModeControl()}</div>
         </header><main id="contenido" tabindex="-1" class="content">${content}</main></div>
         <nav class="mobile-nav" aria-label="Navegación principal">${navigateList(active, true).join("")}</nav></div>`;
 }
@@ -615,7 +619,7 @@ function exercise(key, s) {
     return `<div class="practice-shell"><header class="practice-nav"><div class="practice-nav-inner">
         <a class="icon-button" href="${lesson ? lessonUrl(lesson) : "#repaso"}" title="Salir y guardar" aria-label="Salir y guardar">${icon("cross")}</a>
         <div class="practice-nav-info"><div class="practice-label"><span>${modes[s.mode]}${lesson ? " · " + escapeHtml(lesson.title) : ""}</span><span>${done}/${s.total} ${doneLabel}</span></div>
-        ${bar(done,s.total,modes[s.mode])}</div>${versionLabel()}<span class="metric" title="Experiencia">${icon("bolt")}${totals().xp} XP</span>${darkModeControl()}
+        ${bar(done,s.total,modes[s.mode])}</div>${versionLabel()}<span class="metric" title="Experiencia">${icon("bolt")}${totals().xp} XP</span>${textSizeControl()}${darkModeControl()}
       </div></header>
       <main class="question-content" id="contenido" tabindex="-1">
         <section class="question-card" aria-labelledby="question-title"><div class="question-top">${icon(name)}<div class="eyebrow">${label}</div><span class="challenge-rank ${q.rank > PRACTICE ? "extreme" : ""}">${q.rank}/${PER_LESSON} · ${tier.name}</span></div>
@@ -869,11 +873,25 @@ document.getElementById("goal-form").addEventListener("submit", event => {
     notice(`Meta diaria guardada · ${value} ${either(value,"reto","retos")} al día.`);
 });
 
+const textSizeDialog = document.getElementById("text-size-dialog");
+const textSizeOptions = document.getElementById("text-size-options");
+textSizeOptions.innerHTML = textSize.options.map(([value, name]) =>
+    `<label class="text-size-option"><input type="radio" name="font-scale" value="${value}"><span>${name}</span><span class="size-percent">${value} %</span></label>`
+).join("");
+textSizeOptions.addEventListener("change", event => textSize.set(Number(event.target.value)));
+
 app.addEventListener("click", event => {
     const button = event.target.closest("button[data-action]");
     if (!button || button.disabled) return;
     const {action, id, index, value} = button.dataset;
     if (action === "theme") {colorTheme.toggle(); return;}
+    if (action === "text-size") {
+        const selected = textSizeOptions.querySelector(`[value="${textSize.current()}"]`);
+        selected.checked = true;
+        textSizeDialog.showModal();
+        selected.focus();
+        return;
+    }
     if (action === "goal") {goalInput.value = profile.goal; goalDialog.showModal(); goalInput.focus(); return;}
     if (action === "module") {
         const m = Number(id);
@@ -920,6 +938,7 @@ app.addEventListener("input", event => {
 document.addEventListener("keydown", event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing || page?.screen !== "reto") return;
     const target = event.target;
+    if (target.closest("dialog")) return;
     if (target.matches("#answer")) {
         if (event.key === "Enter" && target.tagName === "INPUT") {
             event.preventDefault();

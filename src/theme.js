@@ -27,3 +27,37 @@ const colorTheme = (() => {
         },
     };
 })();
+
+const textSize = (() => {
+    const key = "biopylab.text-size";
+    const options = [
+        [90, "Compacta"],
+        [100, "Normal"],
+        [115, "Mediana"],
+        [130, "Grande"],
+        [150, "Muy grande"],
+    ];
+    const valid = value => options.some(([scale]) => scale === value);
+    let selected = 100;
+    try {
+        const saved = Number(localStorage.getItem(key));
+        if (valid(saved)) selected = saved;
+    } catch {}
+
+    function apply() {
+        document.documentElement.style.setProperty("--font-scale", String(selected / 100));
+        document.documentElement.dataset.textSize = String(selected);
+    }
+
+    apply();
+    return {
+        options,
+        current: () => selected,
+        set(value) {
+            if (!valid(value)) return;
+            selected = value;
+            apply();
+            try { localStorage.setItem(key, String(selected)); } catch {}
+        },
+    };
+})();
