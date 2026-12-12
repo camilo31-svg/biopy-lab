@@ -231,7 +231,7 @@ svg.i {width:20px;height:20px;display:inline-block;flex:none;vertical-align:midd
 .challenge-rank.extreme {background:#fae3e8;color:#883448}
 .case-title {display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:-9px 0 12px;color:var(--muted);font-size:0.8125rem;font-weight:650}
 .case-title strong {background:var(--green-bg);color:var(--green);padding:2px 6px;border-radius:5px;font-size:0.6875rem}
-.recovery-instruction {color:var(--muted);font-size:var(--small-text);margin:0 0 11px}
+.question-context {color:var(--muted);font-size:var(--small-text);margin:0 0 11px}
 .recovery-next {font-weight:700}
 .question-card h1 {font-size:clamp(1.5625rem,calc(3.8vw * var(--font-scale, 1)),2.375rem);letter-spacing:-.042em;line-height:1.12;margin-bottom:17px;overflow-wrap:anywhere}
 .question-card .eyebrow {font-size:0.6875rem}

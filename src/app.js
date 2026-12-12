@@ -1,8 +1,9 @@
 "use strict";
 
 const modules = JSON.parse(document.getElementById("course-data").textContent);
-const VERSION = "4.2.1";
-const PROFILE_VERSION = 4;
+const VERSION = "5.0";
+const PROFILE_VERSION = 5;
+const PROFILE_VERSIONS = [1,2,3,4,PROFILE_VERSION];
 const PRACTICE = 94;
 const EXAM = 6;
 const PER_LESSON = PRACTICE + EXAM;
@@ -13,7 +14,7 @@ const levels = [
     {end:54, name:"Casos límite", detail:"Diagnostica resultados y excepciones en programas encadenados."},
     {end:64, name:"Laboratorio experto", detail:"Revisa y repara un caso nuevo con varias dependencias."},
     {end:94, name:"Auditoría de código", detail:"Contrasta dos ejecuciones, sigue estados y verifica reparaciones con varios casos."},
-    {end:100, name:"Dios extremo", detail:"Interpreta un caso nuevo en seis pasos, con salidas exactas."},
+    {end:100, name:"Dios extremo", detail:"Audita un caso nuevo en seis retos de código."},
 ];
 const levelOf = rank => levels.find(level => rank <= level.end);
 const lessons = modules.flatMap((module, m) => module.lessons.map((lesson, n) =>
@@ -100,7 +101,7 @@ function restoreResults(results, accepts, keepVariants = true) {
 
 function hydrate(source) {
     const state = {version:PROFILE_VERSION, goal:DEFAULT_GOAL, attempts:{}, tests:{}, days:{}, sessions:{}, report:null};
-    if (![1,2,3,PROFILE_VERSION].includes(source?.version)) return state;
+    if (!PROFILE_VERSIONS.includes(source?.version)) return state;
     if (validGoal(source.goal)) state.goal=source.goal;
     for (const id of questions.keys()) {
         const row = source.attempts?.[id];
@@ -118,11 +119,11 @@ function hydrate(source) {
         }
     }
     const report = source.report;
-    if (source.version >= 2 && report && (report.mode !== "practice" || source.version === PROFILE_VERSION) &&
+    if (source.version === PROFILE_VERSION && report &&
         Object.hasOwn(modes,report.mode) && (report.mode === "review" || lessonById.has(report.lessonId))) {
         const total = Math.min(PER_LESSON,count(report.total));
         if (total) state.report = {mode:report.mode, lessonId:report.lessonId, total, score:Math.min(count(report.score),total),
-            results:restoreResults(report.results,id => questions.has(id),source.version === PROFILE_VERSION)};
+            results:restoreResults(report.results,id => questions.has(id))};
     }
     if (!source.sessions || typeof source.sessions !== "object") return state;
     for (const [key, s] of Object.entries(source.sessions)) {
@@ -136,12 +137,9 @@ function hydrate(source) {
             const missing = practiceQuestions(lesson).filter(q => !state.attempts[q.id]?.right);
             if (!missing.length) continue;
             const queue = missing.map(q => q.id);
-            const keepDraft = queue[0] === s.queue[0] && !s.retries && !s.variantStart;
             state.sessions[key] = {
                 mode:"practice", lessonId:lesson.id, queue, total:queue.length, results:[],
-                answer:keepDraft && typeof s.answer === "string" ? s.answer.slice(0, 3000) : "",
-                ordered:[], checked:keepDraft && s.checked === false && questions.get(queue[0]).type !== "order" ? false : null,
-                seed:count(s.seed), retries:queue[0] === s.queue[0] ? count(s.retries) : 0, variantStart:0,
+                answer:"", ordered:[], checked:null, seed:count(s.seed), retries:0, variantStart:0,
             };
             continue;
         }
@@ -507,9 +505,9 @@ function orderField(s, q, disabled) {
       ${icon("minus")}<code>${escapeHtml(q.lines[i])}</code></button>`).join("");
     const pool = practiceOrder(s, q).filter(i => !s.ordered.includes(i)).map(i =>
         `<button type="button" class="line-button" data-action="order" data-index="${i}" ${disabled}>${icon("plus")}<code>${escapeHtml(q.lines[i])}</code></button>`).join("");
-    return `<p class="helper">Toca las líneas para añadirlas. Toca una línea añadida para retirarla.</p>
+    return `<p class="helper">Toca un bloque para añadirlo. Toca un bloque añadido para retirarlo.</p>
         <div class="answer-label">Tu código</div><div class="ordered-list" aria-label="Tu código">${seq || '<p class="helper">Añade la primera línea.</p>'}</div>
-        ${pool ? `<div class="answer-label">Líneas disponibles</div><div class="order-bank" aria-label="Líneas disponibles">${pool}</div>` : ""}`;
+        ${pool ? `<div class="answer-label">Bloques disponibles</div><div class="order-bank" aria-label="Bloques disponibles">${pool}</div>` : ""}`;
 }
 
 function answerField(s, q) {
@@ -557,6 +555,7 @@ function firstDifference(expected, actual) {
 }
 
 function mismatchFor(q, given) {
+    if (Object.hasOwn(q.choiceNotes || {}, given)) return q.choiceNotes[given];
     if (q.type==="patch") {
         const state=q.optionNotes?.[given];
         if (!state) return `Revisa el fragmento de la línea ${q.editedLine}. Tu elección cambia la operación que produce la salida requerida.`;
@@ -624,22 +623,22 @@ function exercise(key, s) {
     const last = s.queue.length === 1 && s.checked;
     const doneLabel = s.mode === "exam" ? "respondidos" : s.mode === "practice" ? "resueltos" : "repasados";
     const tier = levelOf(q.rank);
-    const foot = s.checked === false ? (s.mode === "exam" ? "Este fallo cuenta en la prueba. La variante sirve de práctica." : "Revisa la explicación y aplica lo aprendido con datos nuevos.") :
+    const foot = s.checked === false ? (s.mode === "exam" ? "Este fallo cuenta en la prueba. La variante sirve de práctica." : "Revisa la explicación y aplica lo aprendido en otro caso.") :
         s.mode === "exam" ? "Evaluación · 6 aciertos a la primera" :
-        q.type === "order" ? "Ordena todas las líneas" : s.mode === "review" ? "Repasar un error te ayuda a fijar el concepto" : "Recibirás una explicación al comprobar";
+        q.type === "order" ? "Ordena todos los bloques" : s.mode === "review" ? "Repasar un error te ayuda a fijar el concepto" : "Recibirás una explicación al comprobar";
     return `<div class="practice-shell"><header class="practice-nav"><div class="practice-nav-inner">
         <a class="icon-button" href="${lesson ? lessonUrl(lesson) : "#repaso"}" title="Salir y guardar" aria-label="Salir y guardar">${icon("cross")}</a>
         <div class="practice-nav-info"><div class="practice-label"><span>${modes[s.mode]}${lesson ? " · " + escapeHtml(lesson.title) : ""}</span><span>${done}/${s.total} ${doneLabel}</span></div>
         ${bar(done,s.total,modes[s.mode])}</div>${versionLabel()}<span class="metric" title="Experiencia">${icon("bolt")}${totals().xp} XP</span>${textSizeControl()}${darkModeControl()}
       </div></header>
       <main class="question-content" id="contenido" tabindex="-1">
-        <section class="question-card" aria-labelledby="question-title"><div class="question-top">${icon(name)}<div class="eyebrow">${label}</div><span class="challenge-rank ${q.rank > PRACTICE ? "extreme" : ""}">${q.rank}/${PER_LESSON} · ${tier.name}</span></div>
+        <section class="question-card" aria-labelledby="question-title"><div class="question-top">${icon(name)}<div class="eyebrow">${escapeHtml(q.activity || label)}</div><span class="challenge-rank ${q.rank > PRACTICE ? "extreme" : ""}">${q.rank}/${PER_LESSON} · ${tier.name}</span></div>
           <h1 id="question-title" tabindex="-1">${escapeHtml(q.prompt)}</h1>
           ${q.case || s.retries ? `<p class="case-title">${s.retries ? '<strong>Variante de recuperación</strong>' : ""}${q.case ? `<span>${escapeHtml(q.case)}</span>` : ""}</p>` : ""}
-          ${s.retries && q.context ? `<p class="recovery-instruction">${escapeHtml(q.context)}</p>` : ""}
+          ${q.context ? `<p class="question-context">${escapeHtml(q.context)}</p>` : ""}
           ${q.referenceCode ? codeDisplay(q.referenceCode,q.referenceLabel || "Versión A") : ""}
           ${codeDisplay(q.code, q.codeLabel || (q.code?.startsWith("SELECT ") ? "SQL" : "Python"), q.editedLine)}
-          ${q.goal ? `<div class="question-goal"><strong>Salida requerida</strong><pre>${escapeHtml(q.goal)}</pre></div>` : ""}
+          ${q.goal ? `<div class="question-goal"><strong>${escapeHtml(q.goalLabel || "Salida requerida")}</strong><pre>${escapeHtml(q.goal)}</pre></div>` : ""}
           ${answerField(s,q)}${feedback(s,q)}
         </section></main>
       <footer class="question-footer"><div class="footer-inner">
@@ -970,7 +969,7 @@ document.getElementById("import-file").addEventListener("change", async event =>
     try {
         if (file.size > 2000000) throw new Error("archivo grande");
         const incoming = JSON.parse(await file.text());
-        if (![1,2,3,PROFILE_VERSION].includes(incoming?.version) || !incoming.attempts || !incoming.tests) throw new Error("formato");
+        if (!PROFILE_VERSIONS.includes(incoming?.version) || !incoming.attempts || !incoming.tests) throw new Error("formato");
         if (validGoal(incoming.goal)) profile.goal = incoming.goal;
         mergeProfile(hydrate(incoming));
         renderRoute({focus:false,scroll:false});

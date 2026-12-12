@@ -5,10 +5,8 @@ import json
 from pathlib import Path
 from argparse import ArgumentParser
 from shutil import copyfile
-from escaleras import distractors as trace_distractors, extend_bank
-from laboratorios import extend_lesson, labs
+from diversidad import read_suites, rebuild_lesson
 from trazas import add_diagnostics
-from recuperacion import attach_protocol
 
 
 ROOT = Path(__file__).resolve().parent
@@ -60,52 +58,17 @@ def read_bank():
                 if example != "-":
                     run_example(lesson["example"])
                 continue
-            if kind in {"P", "R"}:
-                code, *distractors, explanation = fields
-                code = unfold(code)
-                result = run_example(code)
-                assert result
-                q = {"type": "output" if kind == "P" else "write", "prompt": "¿Qué imprime este código?", "code": code,
-                     "answer": result, "options": [result, *map(unfold, distractors)], "explanation": explanation}
-            elif kind in {"M", "D"}:
-                prompt, code, answer, *distractors, explanation = fields
-                q = {"type": "debug" if kind == "D" else "choice", "prompt": prompt, "code": "" if code == "-" else unfold(code),
-                     "answer": unfold(answer), "options": list(map(unfold, [answer, *distractors])), "explanation": explanation}
-            elif kind == "F":
-                prompt, code, answer, explanation = fields
-                answers = answer.split(" /OR/ ")
-                code = unfold(code)
-                assert code.count("___") == 1
-                for value in answers:
-                    run_example(code.replace("___", value, 1))
-                q = {"type": "fill", "prompt": prompt, "code": code, "answer": answers[0], "accepted": answers, "explanation": explanation}
-            elif kind == "O":
-                prompt, explanation, *lines = fields
-                assert len(lines) >= 3 and len(set(lines)) == len(lines)
-                lines = [unfold(part).replace("⇥", "    ") for part in lines]
-                code = "\n".join(lines)
-                run_example(code)
-                q = {"type": "order", "prompt": prompt, "answer": code, "lines": lines, "explanation": explanation}
-            else:
-                raise ValueError(f"Tipo desconocido {kind}")
-            options = q.get("options", [])
-            if q["type"] in {"choice", "debug", "output"}:
-                assert len(options) == 4 and len(set(options)) == 4, options
-            q["id"] = f'{len(modules)}.{len(chapter["lessons"])}.{len(lesson["questions"]) + 1}'
-            lesson["questions"].append(q)
         except Exception as error:
             raise RuntimeError(f"Línea {line_number} del banco: {raw}") from error
-    for chapter in modules:
-        assert len(chapter["lessons"]) == 3, chapter["title"]
-        for lesson in chapter["lessons"]:
-            assert len(lesson["questions"]) == 8, (lesson["title"], len(lesson["questions"]))
-    extend_bank(modules, run_example)
-    projects = labs()
+    suites = read_suites()
+    ranks = json.loads((ROOT / "rangos_anteriores.json").read_text(encoding="utf-8"))
     for m, chapter in enumerate(modules, 1):
+        assert len(chapter["lessons"]) == 3, chapter["title"]
         for n, lesson in enumerate(chapter["lessons"], 1):
             key = f"{m}.{n}"
-            lesson["questions"] = extend_lesson(key,lesson["questions"],projects[key],trace_distractors)
-    attach_protocol(modules,trace_distractors)
+            original = [{"id": f"{key}.{suffix}", "rank": rank}
+                        for rank, suffix in enumerate(ranks[key], 1)]
+            lesson["questions"] = rebuild_lesson(suites[key], original, m * 100 + n)
     add_diagnostics(modules)
     return modules
 
