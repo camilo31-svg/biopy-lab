@@ -1,8 +1,8 @@
-# BioPy Lab 5.1
+# BioPy Lab 5.2
 
 [Abrir BioPy Lab](https://camilo31-svg.github.io/biopy-lab/)
 
-Practica Python para bioinformática con 100 retos por lección, 33 lecciones y 3.300 retos principales. Los ejercicios alternan entre interpretar código, localizar excepciones, comparar implementaciones, reparar una operación y diseñar pruebas. Cada fallo muestra una explicación antes de pasar a otro caso que evalúa la misma habilidad. La prueba Dios extremo usa un caso reservado y exige acertar seis retos a la primera para desbloquear la siguiente lección.
+Practica Python para bioinformática con 100 retos por lección, 33 lecciones y 3.300 retos principales. Cada lección incluye 30 retos para localizar un bloque defectuoso o escoger una corrección que supere las pruebas. Las salidas se eligen entre opciones y puedes escribir el fragmento cuando un ejercicio lo pide. Cada fallo muestra una explicación antes de pasar a otro caso que evalúa la misma habilidad. La prueba Dios extremo usa un caso reservado y exige acertar seis retos a la primera para desbloquear la siguiente lección.
 
 El currículo se basa en *Bioinformatics Programming Using Python*, de Mitchell L. Model, primera edición de O’Reilly. Cada lección identifica las páginas impresas de referencia. Los ejemplos y explicaciones usan datos didácticos y Python 3. El proyecto final de FASTA a TSV o SVG integra varios capítulos.
 

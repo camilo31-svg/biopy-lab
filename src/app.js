@@ -1,9 +1,9 @@
 "use strict";
 
 const modules = JSON.parse(document.getElementById("course-data").textContent);
-const VERSION = "5.1";
-const PROFILE_VERSION = 6;
-const PROFILE_VERSIONS = [1,2,3,4,5,PROFILE_VERSION];
+const VERSION = "5.2";
+const PROFILE_VERSION = 7;
+const PROFILE_VERSIONS = [1,2,3,4,5,6,PROFILE_VERSION];
 const PRACTICE = 94;
 const EXAM = 6;
 const PER_LESSON = PRACTICE + EXAM;
@@ -28,9 +28,10 @@ const DEFAULT_GOAL = 5;
 const validGoal = value => Number.isInteger(value) && value >= 1 && value <= 100;
 const modes = {practice:"Práctica guiada", exam:"Dios extremo", review:"Repaso de errores"};
 const types = {
-    output:["Predice la salida", "terminal"], write:["Escribe la salida", "terminal"],
+    output:["Predice la salida", "terminal"],
     fill:["Completa el código", "code"], order:["Ordena el código", "layers"],
-    debug:["Depura el código", "scan"], patch:["Repara el código", "scan"], choice:["Elige la respuesta", "target"],
+    debug:["Depura el código", "scan"], locate:["Localiza el fallo", "scan"],
+    patch:["Repara el código", "scan"], choice:["Elige la respuesta", "target"],
 };
 const navItems = [
     ["ruta","route","Ruta de aprendizaje","Ruta"],
@@ -386,24 +387,27 @@ function dashboard() {
 
 const codeTokens = /("""[\s\S]*?"""|'''[\s\S]*?'''|(?:[rRbBuUfF]{1,2})?"(?:\\.|[^"\\])*"|(?:[rRbBuUfF]{1,2})?'(?:\\.|[^'\\])*')|(#.*$)|(\b\d+(?:\.\d+)?\b)|(\b(?:and|as|assert|break|class|continue|def|del|elif|else|except|False|finally|for|from|if|import|in|is|lambda|None|not|or|pass|raise|return|True|try|while|with|yield)\b)|(\b[A-Za-z_]\w*(?=\s*\())|(___)/g;
 
-function highlight(line) {
+function highlight(line, showBlank = false) {
     const groups = ["string","comment","number","key","call","blank"];
     let output = "";
     let last = 0;
     for (const match of line.matchAll(codeTokens)) {
         output += escapeHtml(line.slice(last, match.index));
         const token = match[0] === "___" ? "blank" : groups[match.slice(1).findIndex(Boolean)];
-        output += `<span class="tk-${token}">${escapeHtml(match[0])}</span>`;
+        const content=escapeHtml(match[0]);
+        const decorated=showBlank && token==="string" ?
+            content.replace("___",'<span class="tk-blank">___</span>') : content;
+        output += `<span class="tk-${token}">${decorated}</span>`;
         last = match.index + match[0].length;
     }
     return output + escapeHtml(line.slice(last));
 }
 
-function codeDisplay(code, label = "Python", emphasis = 0) {
+function codeDisplay(code, label = "Python", emphasis = 0, end = emphasis) {
     if (!code || code === "-") return "";
     return `<div class="codebox"><div class="code-head"><span>${escapeHtml(label)}</span><span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span></div>
       <pre class="code-body" tabindex="0" aria-label="Fragmento de ${escapeHtml(label)}"><code>${code.split("\n").map((line, i) =>
-        `<span class="code-line${i+1===emphasis ? " code-focus" : ""}"><span class="linenum" aria-hidden="true">${i + 1}</span>${highlight(line)}</span>`).join("")}</code></pre></div>`;
+        `<span class="code-line${i+1>=emphasis && i+1<=end ? " code-focus" : ""}"><span class="linenum" aria-hidden="true">${i + 1}</span>${highlight(line,i+1===emphasis)}</span>`).join("")}</code></pre></div>`;
 }
 
 function pageHead(title, summary, category = "") {
@@ -471,7 +475,7 @@ function getAnswer(s, q) {
 
 function variantOf(base, index) {
     if (!index) return {...base, variant:0};
-    return {...base, trace:[], referenceTrace:[], traceCode:"", editedLine:0, ...base.variants[index - 1], variant:index};
+    return {...base, trace:[], referenceTrace:[], traceCode:"", editedLine:0, editedThrough:undefined, ...base.variants[index - 1], variant:index};
 }
 
 function activeQuestion(session) {
@@ -481,21 +485,8 @@ function activeQuestion(session) {
 
 function grade(q, answer) {
     if (q.type === "fill") {
-        const tokens = value => JSON.stringify(value.match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_]\w*|\d+(?:\.\d+)?|(?:==|>=|<=|!=|\*\*|\/\/)|[^\s]/g) || []);
-        return q.accepted.some(expected => tokens(expected) === tokens(answer));
-    }
-    if (q.type === "write") {
-        const normalize = value => value.replace(/\r\n/g, "\n").trim().split("\n").map(line => line.trimEnd()).join("\n");
-        const expected = normalize(q.answer);
-        const given = normalize(answer);
-        if (expected === given) return true;
-        if (q.executionError) return expected.replace(/^Error: /,"") === given;
-        if (q.traced && /^[[(\{]/.test(expected)) {
-            const canonical = value => JSON.stringify((value.match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[\w.]+|[^\s]/g) || []).map(token =>
-                /^['"]/.test(token) ? ["string",token.slice(1,-1)] : token));
-            return expected.split("\n").map(canonical).join("\n") === given.split("\n").map(canonical).join("\n");
-        }
-        return false;
+        const fragment=answer.trim();
+        return q.accepted.includes(q.sqlFill ? fragment.toUpperCase() : fragment);
     }
     return q.answer === answer;
 }
@@ -513,18 +504,14 @@ function orderField(s, q, disabled) {
 function answerField(s, q) {
     const disabled = s.checked === null ? "" : "disabled";
     if (q.type === "order") return orderField(s, q, disabled);
-    if (q.type === "fill" || q.type === "write") {
-        const hint = q.type === "fill" ? "Escribe solo lo que va en el hueco." :
-            q.referenceCode ? "Usa una línea para A y otra para B. Si un bloque falla, indica Error: y el nombre de la excepción." :
-            q.expectedOutput ? "Escribe la salida de Python o el nombre de la excepción, si la hay." :
-            "Usa el formato de Python y respeta mayúsculas y saltos de línea.";
-        const field = q.type === "write" ?
-            `<textarea class="answer-input" id="answer" rows="${Math.max(q.answer.length > 58 ? 3 : 1, q.answer.split("\n").length)}" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="3000" aria-describedby="answer-hint" placeholder="Escribe la salida" ${disabled}>${escapeHtml(s.answer)}</textarea>` :
-            `<input class="answer-input" id="answer" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="3000" aria-describedby="answer-hint" placeholder="Completa el hueco" value="${escapeHtml(s.answer)}" ${disabled}>`;
-        return `<label class="answer-label" for="answer">Tu respuesta</label>${field}<p class="helper" id="answer-hint">${hint}</p>`;
+    if (q.type === "fill") {
+        return `<label class="answer-label" for="answer">Fragmento de código</label>
+            <input class="answer-input" id="answer" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="120" aria-describedby="answer-hint" placeholder="Completa el hueco" value="${escapeHtml(s.answer)}" ${disabled}>
+            <p class="helper" id="answer-hint">${q.sqlFill ? "Escribe solo la palabra de SQL que va en el hueco." : "Escribe solo el nombre o el operador que va en el hueco."}</p>`;
     }
     const options = randomize(q.options, s.seed + q.id.split(".").reduce((n, k) => n * 11 + Number(k), 0));
-    return `<div class="question-options" role="group" aria-label="Opciones de respuesta">${options.map((option, i) => {
+    const stacked=options.some(option=>option.includes("\n") || option.length>68);
+    return `<div class="question-options${stacked ? " stacked" : ""}" role="group" aria-label="Opciones de respuesta">${options.map((option, i) => {
         const selected = option === s.answer;
         const grading = s.checked === false || s.mode !== "exam" && s.checked !== null;
         const style = grading && option === q.answer ? "right" : grading && selected ? "wrong" : "";
@@ -556,7 +543,7 @@ function firstDifference(expected, actual) {
 
 function mismatchFor(q, given) {
     if (Object.hasOwn(q.choiceNotes || {}, given)) return q.choiceNotes[given];
-    if (q.type==="patch") {
+    if (q.type==="patch" || q.type==="debug") {
         const state=q.optionNotes?.[given];
         if (!state) return `Revisa el fragmento de la línea ${q.editedLine}. Tu elección cambia la operación que produce la salida requerida.`;
         if (state[0]==="pruebas") {
@@ -580,8 +567,7 @@ function mismatchFor(q, given) {
         const line=(q.code || "").slice(0,q.code?.indexOf("___")).split("\n").length;
         return `Revisa el hueco de la línea ${line}. Ese punto requiere «${q.answer}» para que el resto del código reciba el valor o aplique la operación prevista.`;
     }
-    if (q.type==="write" || q.type==="output") {
-        if (q.executionError) return `La ejecución se interrumpe con ${q.answer.replace(/^Error: /,"")}. La traza señala la instrucción que no puede completarse.`;
+    if (q.type==="output") {
         return firstDifference(q.answer,given);
     }
     return "Revisa la regla que se aplica en este ejercicio y compárala con la opción que elegiste.";
@@ -600,15 +586,21 @@ function executionWalk(q) {
        ${q.trace?.length ? list(q.trace,q.codeLabel || "") : ""}</details>`;
 }
 
+function bugDetails(q) {
+    return q.bugExample ? `<pre>${escapeHtml(q.bugExample)}\n${escapeHtml(q.bugExpected)}</pre>` : "";
+}
+
 function errorBreakdown(q, given, main = false) {
+    const edits=["patch","debug","fill"].includes(q.type);
     return `<section class="error-breakdown" aria-label="Explicación del error" ${main ? 'id="error-detail"' : ""}>
       <h2 tabindex="-1">${icon("scan")}Explicación del error</h2>
       <div class="answer-comparison">
         <div><h3>Tu respuesta</h3><pre>${escapeHtml(given)}</pre></div>
-        <div><h3>${q.type==="patch" ? "Fragmento correcto" : "Respuesta esperada"}</h3><pre>${escapeHtml(q.answer)}</pre></div>
+        <div><h3>${edits ? "Fragmento correcto" : "Respuesta esperada"}</h3><pre>${escapeHtml(q.answer)}</pre></div>
       </div>
       <h3>Dónde se desvía</h3><p>${escapeHtml(mismatchFor(q,given))}</p>
       <h3>Por qué ocurre</h3><p>${escapeHtml(q.explanation)}</p>
+      ${bugDetails(q)}
       ${executionWalk(q)}
     </section>`;
 }
@@ -619,7 +611,7 @@ function feedback(s, q) {
         return `<div class="feedback" role="status">${icon("check")}<div><strong>Respuesta registrada</strong><p>Verás la corrección al finalizar la prueba.</p></div></div>`;
     }
     if (!s.checked) return errorBreakdown(q,getAnswer(s,q),true);
-    return `<div class="feedback" role="status">${icon("check")}<div><strong>¡Correcto!</strong><p>${escapeHtml(q.explanation)}</p></div></div>`;
+    return `<div class="feedback" role="status">${icon("check")}<div><strong>¡Correcto!</strong><p>${escapeHtml(q.explanation)}</p>${bugDetails(q)}</div></div>`;
 }
 
 function exercise(key, s) {
@@ -645,7 +637,7 @@ function exercise(key, s) {
           ${q.case || s.retries ? `<p class="case-title">${s.retries ? '<strong>Variante de recuperación</strong>' : ""}${q.case ? `<span>${escapeHtml(q.case)}</span>` : ""}</p>` : ""}
           ${q.context ? `<p class="question-context">${escapeHtml(q.context)}</p>` : ""}
           ${q.referenceCode ? codeDisplay(q.referenceCode,q.referenceLabel || "Versión A") : ""}
-          ${codeDisplay(q.code, q.codeLabel || (q.code?.startsWith("SELECT ") ? "SQL" : "Python"), q.editedLine)}
+          ${codeDisplay(q.code, q.codeLabel || (q.code?.startsWith("SELECT ") ? "SQL" : "Python"), q.editedLine,q.editedThrough)}
           ${q.goal ? `<div class="question-goal"><strong>${escapeHtml(q.goalLabel || "Salida requerida")}</strong><pre>${escapeHtml(q.goal)}</pre></div>` : ""}
           ${answerField(s,q)}${feedback(s,q)}
         </section></main>
@@ -763,7 +755,7 @@ function reportPage(report) {
     const reportItems = results.map((r, i) => {
         const q = variantOf(questions.get(r.id),r.variant || 0);
         return `<details class="report-detail ${r.correct ? "" : "miss"}" ${r.correct ? "" : "open"}><summary>${i + 1}. ${escapeHtml(q.prompt)} · ${r.correct ? "Correcto" : "Error"}</summary>
-          ${codeDisplay(q.code,"Python",q.editedLine)}
+          ${codeDisplay(q.code,"Python",q.editedLine,q.editedThrough)}
           ${r.correct ? `<p>Tu respuesta</p><pre class="answer-display">${escapeHtml(r.answer)}</pre><p>${escapeHtml(q.explanation)}</p>` :
             errorBreakdown(q,r.answer)}</details>`;
     });
@@ -816,7 +808,7 @@ function referencePage() {
         ${modules.map((m, i) => `<div class="reference-chapter"><small>${String(i + 1).padStart(2,"0")}</small><strong>${escapeHtml(m.title)}</strong><small>pp. ${escapeHtml(m.pages)}</small></div>`).join("")}
         <div class="reference-chapter"><small>A–B</small><strong>Resumen del lenguaje y colecciones</strong><small>pp. 449–472</small></div>
         </section>
-        <section class="panel table-panel"><h2>Cómo funciona el dominio</h2><p>Resuelve los ${PRACTICE} retos de práctica en orden y acierta los seis retos de Dios extremo a la primera en un mismo intento. Después de un fallo, revisa la explicación y la traza antes de aplicar el mismo concepto a datos nuevos.</p>
+        <section class="panel table-panel"><h2>Cómo funciona el dominio</h2><p>Resuelve los ${PRACTICE} retos de práctica en orden y acierta los seis retos de Dios extremo a la primera en un mismo intento. Elige las salidas entre las opciones. Escribe cuando se te pida completar un hueco de código. Después de un fallo, revisa la explicación antes de intentar la variante.</p>
         <div class="note-info">En ordenador, usa 1–4 para elegir y después comprueba la respuesta. En móvil, todos los controles funcionan con un toque.</div></section>`, "referencia");
 }
 

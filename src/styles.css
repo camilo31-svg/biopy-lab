@@ -254,6 +254,7 @@ svg.i {width:20px;height:20px;display:inline-block;flex:none;vertical-align:midd
 .tk-call {color:#9edbf7}
 .tk-blank {color:#312740;background:#f7d58d;padding:0 3px;border-radius:3px;font-weight:800}
 .question-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.question-options.stacked {grid-template-columns:minmax(0,1fr)}
 .option {display:flex;align-items:flex-start;gap:10px;min-height:53px;padding:10px;text-align:left;border:1px solid var(--line);border-radius:10px;background:#fbfafc;color:var(--ink);font-weight:650;line-height:1.38;font-size:0.875rem;overflow-wrap:anywhere;white-space:pre-wrap}
 .option .option-key {width:25px;height:25px;display:grid;place-items:center;background:white;border:1px solid #e7e0ef;border-radius:7px;color:var(--faint);font:700 0.6875rem var(--mono);flex:none}
 .option .option-text {align-self:center;min-width:0}
@@ -283,6 +284,8 @@ svg.i {width:20px;height:20px;display:inline-block;flex:none;vertical-align:midd
 .feedback .i {width:18px;height:18px;margin-top:2px}
 .feedback strong {display:block;font-size:0.875rem}
 .feedback p {margin-top:2px}
+.feedback > div {min-width:0}
+.feedback pre {font:500 var(--code-text)/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0 0}
 .feedback code {font:600 0.75rem/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .question-goal {margin:0 0 13px;padding:9px 11px;border:1px solid #e7dafa;border-radius:9px;background:var(--lilac);color:var(--purple-dark);font-size:0.8125rem}
 .question-goal pre,.error-breakdown pre {margin:5px 0 0;font:500 0.75rem/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}

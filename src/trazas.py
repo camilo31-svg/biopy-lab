@@ -111,7 +111,7 @@ def add_diagnostics(bank):
             for root in lesson["questions"]:
                 for question in (root,*root["variants"]):
                     kind=question["type"]
-                    if kind not in {"write","output","fill","patch","order"}:
+                    if kind not in {"output","fill","patch","order","debug","locate"}:
                         continue
                     trace_source=question.pop("_traceSource",None)
                     code=question["answer"] if kind=="order" else question["code"]

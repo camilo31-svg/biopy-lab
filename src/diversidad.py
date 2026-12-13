@@ -1,11 +1,14 @@
 """Construye retos a partir de implementaciones alternativas y casos discriminantes."""
 from dataclasses import dataclass
-from itertools import combinations
+from functools import cached_property
+from io import StringIO
+from itertools import combinations, permutations
 from pathlib import Path
 from random import Random
 import ast
 from collections import Counter
 import re
+import tokenize
 
 from variantes import FixtureLimit, inspect
 
@@ -18,7 +21,8 @@ ACTIVITIES = {
     "fingerprint": "Identifica la implementación", "audit": "Compara salidas",
     "coverage": "Diseña una prueba", "repair": "Repara el código",
     "exception": "Localiza la excepción", "identify": "Identifica la entrada",
-    "compare_batch": "Audita un lote",
+    "compare_batch": "Audita un lote", "debug_patch": "Corrige el error",
+    "debug_locate": "Localiza el fallo", "fill": "Completa el código",
 }
 
 
@@ -35,6 +39,10 @@ class Suite:
     @property
     def primitives(self):
         return self.lesson.startswith("1.")
+
+    @cached_property
+    def completions(self):
+        return completion_patterns(self)
 
     def operands(self, index):
         fixture = self.fixtures[index]
@@ -113,6 +121,17 @@ def choose(options,rng):
     return rng.choice(tuple(options))
 
 
+def case_log(run, observations):
+    return "\n".join(f"M{i+1}: {v.replace(chr(10), ' ↵ ')}" for i,v in zip(run,observations))
+
+
+def executable(suite, operation, fixture):
+    call = suite.call(operation,fixture)
+    if suite.primitives:
+        return call
+    return suite.definitions((operation,),("calcular",))+"\n\n"+call
+
+
 def data_rows(suite, indices):
     if suite.primitives:
         rows = [", ".join(f"{k} = {v!r}" for k,v in suite.operands(i).items()) for i in indices]
@@ -127,11 +146,11 @@ def check_source(code,expected):
         raise ValueError((expected,actual,code))
 
 
-def response(suite,prompt,code,answer,explanation,options=None,kind="write",notes=None):
+def response(suite,prompt,code,answer,explanation,options=None,kind="choice",notes=None):
     result=dict(type=kind,prompt=prompt,code=code,answer=answer,explanation=explanation,
                 case=suite.title,context=suite.context,traced=True)
     if options:
-        assert len(set(options))==4 and answer in options
+        assert 2<=len(options)<=4 and len(set(options))==len(options) and answer in options
         result["options"]=list(options)
     if notes:
         result["choiceNotes"]=notes
@@ -144,6 +163,26 @@ def mark(result, circuit, fixtures):
     return result
 
 
+def output_question(suite, rng, prompt, source, calls, explanation):
+    results = [suite.observations[f][i] for f,i in calls]
+    answer = "\n".join(results)
+    alternatives = list(dict.fromkeys(
+        "\n".join([*results[:j],outcome,*results[j+1:]])
+        for j,(f,i) in enumerate(calls)
+        for outcome in (*[row[i] for row in suite.observations],*suite.observations[f])
+        if outcome != results[j] and not outcome.startswith("Error: ")
+        and outcome.count("\n") == results[j].count("\n")
+    ))
+    if len(calls)>1 and len(set(results))>1:
+        shifted = "\n".join(results[1:]+results[:1])
+        if shifted!=answer and shifted not in alternatives:
+            alternatives.insert(0,shifted)
+    if not alternatives:
+        return None
+    pool = rng.sample(alternatives,min(3,len(alternatives)))
+    return response(suite,prompt,source,answer,explanation,[answer,*pool],"output")
+
+
 def trace(suite,rng):
     f=rng.randrange(4)
     candidates=[i for i,v in enumerate(suite.observations[f]) if not v.startswith("Error: ")]
@@ -151,12 +190,10 @@ def trace(suite,rng):
     if row is None:
         return None
     answer=suite.observations[f][row]
-    source=suite.call(f,row)
-    if not suite.primitives:
-        source=suite.definitions((f,),("calcular",))+"\n\n"+source
-    return mark(response(suite,"¿Qué imprime el programa?",source,answer,
-                         f"Con la entrada mostrada, la operación produce {answer}. La traza sigue la evaluación de ese caso."),
-                f,(row,))
+    source=executable(suite,f,row)
+    result=output_question(suite,rng,"¿Qué imprime el programa?",source,[(f,row)],
+                           f"Con la entrada mostrada, la operación produce {answer}. La traza sigue la evaluación de ese caso.")
+    return mark(result,f,(row,)) if result else None
 
 
 def order(suite,rng):
@@ -248,7 +285,8 @@ def fingerprint(suite,rng):
     notes={n: " · ".join(f"M{i+1} → {v}" for i,v in zip(run,observed))
            for n,observed in zip(NAMES,samples)}
     goal="\n".join(f"M{i+1}: {v}" for i,v in zip(run,samples[winner]))
-    result=response(suite,"¿Qué función pudo generar esta bitácora?",source,NAMES[winner],
+    operation="expresión" if suite.primitives else "función"
+    result=response(suite,f"¿Qué {operation} pudo generar esta bitácora?",source,NAMES[winner],
                     f"Los tres resultados coinciden con {NAMES[winner]}. {notes[NAMES[winner]]}.",NAMES,"choice",notes)
     result["goal"]=goal
     result["goalLabel"]="Bitácora observada"
@@ -293,11 +331,10 @@ def batch(suite,rng):
         return None
     calls="\n\n".join(suite.call(f,i) for i in run)
     source=calls if suite.primitives else suite.definitions((f,),("calcular",))+"\n\n"+calls
-    expected="\n".join(observations[i] for i in run)
     explanations=" · ".join(f"caso {number} → {observations[i]}" for number,i in enumerate(run,1))
-    return mark(response(suite,"¿Qué imprime el programa en los casos mostrados?",source,expected,
-                         f"Evalúa cada entrada en el orden de las llamadas. {explanations}."),
-                f,run)
+    result=output_question(suite,rng,"¿Qué imprime el programa en los casos mostrados?",source,[(f,i) for i in run],
+                           f"Evalúa cada entrada en el orden de las llamadas. {explanations}.")
+    return mark(result,f,run) if result else None
 
 
 def audit(suite,rng):
@@ -314,9 +351,9 @@ def audit(suite,rng):
     else:
         source=suite.definitions(functions)+"\n\n"+"\n".join(operations)
     a,b=(suite.observations[f][i] for f in functions)
-    return mark(response(suite,"¿Qué imprime cada operación, en el orden mostrado?",source,f"{a}\n{b}",
-                         f"La primera produce {a}. La segunda, con la misma entrada, produce {b}."),
-                tuple(sorted(functions)),(i,))
+    result=output_question(suite,rng,"¿Qué imprime cada operación, en el orden mostrado?",source,[(f,i) for f in functions],
+                           f"La primera produce {a}. La segunda, con la misma entrada, produce {b}.")
+    return mark(result,tuple(sorted(functions)),(i,)) if result else None
 
 
 def repair(suite,rng,require_multiple=False):
@@ -347,21 +384,15 @@ def repair(suite,rng,require_multiple=False):
         fragment="def calcular(x):\n    ___"
         prompt="¿Qué cuerpo de la función supera todas las pruebas?"
 
-    def log(observations):
-        return "\n".join(f"M{i+1}: {v.replace(chr(10), ' ↵ ')}" for i,v in zip(run,observations))
-
-    expected=log(records[f])
+    expected=case_log(run,records[f])
     source="\n\n".join(v for v in (suite.setup,fragment,data_rows(suite,run)) if v)
     result=response(suite,prompt,source,options[f],
                     f"El fragmento elegido coincide en las cuatro pruebas. {suite.context}",
                     options,"patch")
     result.update(goal=expected,goalLabel="Pruebas que debe superar",
-                  optionNotes={option:["pruebas",log(records[i])] for i,option in enumerate(options) if i!=f},
+                  optionNotes={option:["pruebas",case_log(run,records[i])] for i,option in enumerate(options) if i!=f},
                   editedLine=source[:source.index("___")].count("\n")+1)
-    if suite.primitives:
-        result["_traceSource"]=suite.call(f,run[0])
-    else:
-        result["_traceSource"]=suite.definitions((f,),("calcular",))+"\n\n"+suite.call(f,run[0])
+    result["_traceSource"]=executable(suite,f,run[0])
     result["_traceExpected"]=records[f][0]
     return mark(result,f,run)
 
@@ -391,8 +422,199 @@ def compare_batch(suite,rng):
     source="\n\n".join(snippets)
     analysis=" ".join(f"M{i+1} da "+", ".join(f"{n} → {suite.observations[f][i]}" for f,n in zip(functions,NAMES))+"."
                       for i in run)
-    return mark(response(suite,"¿Qué imprime el programa al pasar las mismas dos muestras por las tres operaciones?",
-                         source,expected,analysis),tuple(sorted(functions)),run)
+    result=output_question(suite,rng,"¿Qué imprime el programa al pasar las mismas dos muestras por las tres operaciones?",
+                           source,[(f,i) for i in run for f in functions],analysis)
+    return mark(result,tuple(sorted(functions)),run) if result else None
+
+
+def differing_fragments(suite):
+    bodies=[(suite.expression(i),) if suite.primitives else tuple(body.splitlines())
+            for i,body in enumerate(suite.implementations)]
+    shortest=min(map(len,bodies))
+    start=0
+    end=0
+    while start+1<shortest and len({body[start] for body in bodies})==1:
+        start+=1
+    while start+end+1<shortest and len({body[-end-1] for body in bodies})==1:
+        end+=1
+    return start,["\n".join(body[start:len(body)-end]) for body in bodies]
+
+
+def bug_context(result,suite,buggy,correct,case):
+    before=suite.observations[buggy][case]
+    after=suite.observations[correct][case]
+    assert before!=after and not after.startswith("Error: ")
+    result.update(bugExample=f"M{case+1} con el código mostrado → {before}",
+                  bugExpected=f"M{case+1} con la corrección → {after}",
+                  _bugSource=executable(suite,buggy,case),_bugExpected=before,
+                  _traceSource=executable(suite,correct,case),_traceExpected=after)
+    return result
+
+
+def debug_patch(suite,rng,rank):
+    run=rng.sample(range(len(suite.fixtures)),2 if rank<=23 else (3 if rank<=64 else 4))
+    outcomes=[tuple(values[i] for i in run) for values in suite.observations]
+    pairs=[(bad,good) for bad,good in permutations(range(4),2)
+           if outcomes.count(outcomes[good])==1 and not any(v.startswith("Error: ") for v in outcomes[good])]
+    if not pairs:
+        return None
+    partial=[(bad,good) for bad,good in pairs if any(a==b for a,b in zip(outcomes[bad],outcomes[good]))]
+    buggy,correct=rng.choice(partial or pairs)
+    witness=next(i for i in run if suite.observations[buggy][i]!=suite.observations[correct][i])
+    start,options=differing_fragments(suite)
+    if len(set(options))!=4:
+        return None
+    source=executable(suite,buggy,run[0])+"\n\n"+data_rows(suite,run)
+    if suite.primitives:
+        line=len(suite.operands(run[0]))+1
+    else:
+        line=(len(suite.setup.splitlines())+2 if suite.setup else 0)+2+start
+    result=response(suite,"¿Qué cambio corrige el fragmento marcado y supera todas las pruebas?",
+                    source,options[correct],
+                    f"El fragmento original falla en M{witness+1}. Aplica el cambio a las mismas entradas y compara sus salidas. {suite.context}",
+                    [option for i,option in enumerate(options) if i!=buggy],"debug")
+    result.update(goal=case_log(run,outcomes[correct]),goalLabel="Resultados que debe producir",
+                  editedLine=line,optionNotes={
+                      options[i]:["pruebas",case_log(run,outcomes[i])]
+                      for i in range(4) if i not in (buggy,correct)
+                  },editedThrough=line+options[buggy].count("\n"))
+    return mark(bug_context(result,suite,buggy,correct,witness),(buggy,correct),run)
+
+
+def debug_locate(suite,rng,rank):
+    actual=rng.sample(range(4),3)
+    replacement=next(i for i in range(4) if i not in actual)
+    culprit=rng.randrange(3)
+    wanted=list(actual)
+    buggy=actual[culprit]
+    wanted[culprit]=replacement
+    valid=[i for i in range(len(suite.fixtures))
+           if int(suite.lesson.split(".")[0])>=4 or not any(suite.observations[f][i].startswith("Error: ") for f in wanted)]
+    count=1 if rank<=23 else (2 if rank<=64 else 3)
+    if len(valid)<count:
+        return None
+    run=rng.sample(valid,count)
+    failing=[i for i in run if suite.observations[buggy][i]!=suite.observations[replacement][i]
+             and not suite.observations[replacement][i].startswith("Error: ")]
+    if not failing:
+        return None
+    labels=["Bloque A","Bloque B","Bloque C"]
+    segments=[]
+    for label,f,name in zip(labels,actual,NAMES):
+        body=suite.expression(f) if suite.primitives else implementation(name,suite.implementations[f])
+        segments.append(f"# {label}\n{body}")
+    source="\n\n".join(filter(None,(suite.setup,*segments,data_rows(suite,run))))
+    expected="\n\n".join(f"{label}\n"+case_log(run,[suite.observations[f][i] for i in run])
+                         for label,f in zip(labels,wanted))
+    witness=failing[0]
+    notes={
+        label:f"{label} sí produce los resultados requeridos en las entradas mostradas."
+        for i,label in enumerate(labels) if i!=culprit
+    }
+    answer=labels[culprit]
+    result=response(suite,"¿Qué bloque contiene el fallo que explica la salida incorrecta?",
+                    source,answer,f"{answer} es el único que se desvía. {suite.context}",labels,"locate",notes)
+    if "Error: " in expected:
+        result["context"]+=" Comprueba cada bloque por separado. Una salida «Error: …» indica la excepción esperada."
+    result.update(goal=expected,goalLabel="Resultados esperados por bloque")
+    return mark(bug_context(result,suite,buggy,replacement,witness),(buggy,replacement),run)
+
+
+TOKEN_GROUPS=(
+    "int float str bool type round", "% // / * ** + -", "< > <= >= == != and or",
+    "strip lstrip rstrip lower upper casefold replace", "find index rfind count",
+    "append extend insert remove pop clear", "get keys values items setdefault",
+    "read readline readlines getvalue", "encode decode", "len sum min max sorted",
+    "fetchall fetchone fetchmany", "search match fullmatch findall finditer",
+    "iter find findall itertext", "basename dirname split splitext",
+    "start end span group groups groupdict",
+    "return print yield", "dumps loads dump load", "seek tell read readline",
+    "sub subn split findall", "M MULTILINE S DOTALL I IGNORECASE",
+    "feed close reset", "escape unescape", "handle_starttag handle_endtag handle_data",
+    "Parse ParseFile", "StartElementHandler EndElementHandler CharacterDataHandler",
+    "urlsplit urlparse urljoin", "urlencode quote quote_plus unquote unquote_plus",
+    "parse_qs parse_qsl", "path query fragment scheme netloc",
+    "execute executemany executescript", "commit rollback",
+)
+SQL_GROUPS=(
+    "COUNT SUM MIN MAX AVG", "WHERE HAVING", "ASC DESC", "LEFT INNER CROSS",
+    "IGNORE REPLACE ABORT", "CASCADE RESTRICT", "PRIMARY UNIQUE CHECK",
+)
+
+
+def completion_patterns(suite):
+    alternatives=[]
+    words=[tuple(group.split()) for group in TOKEN_GROUPS]
+    names=tuple(dict.fromkeys(re.findall(r"^def ([a-zA-Z_]\w*)\(",suite.setup,re.M)))
+    if len(names)>1:
+        words.append(names)
+    sql_words=[tuple(group.split()) for group in SQL_GROUPS] if suite.lesson.startswith("10.") else []
+    def scan(source, part):
+        lines=source.splitlines(keepends=True)
+        for token in tokenize.generate_tokens(StringIO(source).readline):
+            if token.type not in (tokenize.NAME,tokenize.OP,tokenize.STRING):
+                continue
+            start=sum(map(len,lines[:token.start[0]-1]))+token.start[1]
+            if token.type==tokenize.STRING:
+                for match in re.finditer(r"\b[A-Z]+\b",token.string):
+                    word=match[0]
+                    group=next((group for group in sql_words if word in group),None)
+                    if group:
+                        alternatives.append((part,source[:start+match.start()]+"___"+source[start+match.end():],word,group,True))
+            else:
+                groups=[group for group in words if token.string in group]
+                if groups:
+                    group=tuple(dict.fromkeys(word for group in groups for word in group))
+                    stop=start+len(token.string)
+                    alternatives.append((part,source[:start]+"___"+source[stop:],token.string,group,False))
+    for f,body in enumerate(suite.implementations):
+        scan(suite.expression(f) if suite.primitives else body,f)
+    if suite.setup:
+        scan(suite.setup,None)
+    return alternatives
+
+
+def fill(suite,rng):
+    target=choose(suite.completions,rng)
+    if target is None:
+        return None
+    part,fragment,token,group,sql=target
+    f=rng.randrange(4) if part is None else part
+    valid=[i for i,v in enumerate(suite.observations[f]) if not v.startswith("Error: ")]
+    if len(valid)<2:
+        return None
+    run=rng.sample(valid,2)
+    if suite.primitives:
+        def candidate(index,word):
+            binding=suite.call(f,index).rsplit("\n",1)[0]
+            return binding+f"\nprint(repr({fragment.replace('___',word,1)}))"
+    else:
+        def candidate(index,word):
+            replaced=fragment.replace("___",word,1)
+            setup=replaced if part is None else suite.setup
+            body=suite.implementations[f] if part is None else replaced
+            return "\n\n".join(filter(None,(setup,implementation("calcular",body),suite.call(f,index))))
+    source=candidate(run[0],"___")
+    expected=[suite.observations[f][i] for i in run]
+    accepted=[token]
+    for word in group:
+        if word==token:
+            continue
+        try:
+            if all(value(candidate(i,word))==outcome for i,outcome in zip(run,expected)):
+                accepted.append(word)
+        except (SyntaxError,ValueError):
+            continue
+    if len(accepted)==len(group):
+        return None
+    prompt="¿Qué palabra de SQL completa la consulta para las dos entradas?" if sql else "¿Qué nombre u operador completa el código para las dos entradas?"
+    result=response(suite,prompt,
+                    source+"\n\n"+data_rows(suite,run),token,
+                    f"Con {token}, la operación produce los dos resultados pedidos. {suite.context}",kind="fill")
+    result.update(goal=case_log(run,expected),goalLabel="Resultados que debe producir",accepted=accepted,
+                  editedLine=source[:source.index("___")].count("\n")+1,
+                  sqlFill=sql,_traceSource=candidate(run[0],token),_traceExpected=expected[0])
+    return mark(result,(f,token),run)
 
 
 MAKERS={name:globals()[name] for name in ACTIVITIES}
@@ -414,7 +636,12 @@ def make_reto(suite, name, rng, seen, rank):
     circuits=set()
     fixtures=set()
     for _ in range(160):
-        item=repair(suite,rng,require_multiple=rank>94) if name=="repair" else MAKERS[name](suite,rng)
+        if name=="repair":
+            item=repair(suite,rng,require_multiple=rank>94)
+        elif name in ("debug_patch","debug_locate"):
+            item=MAKERS[name](suite,rng,rank)
+        else:
+            item=MAKERS[name](suite,rng)
         if not item:
             continue
         if item["type"]=="order":
@@ -436,10 +663,12 @@ def make_reto(suite, name, rng, seen, rank):
         if len(versions)==3:
             seen.update(signatures)
             for version in versions:
-                if version["type"]=="write":
+                if version["type"]=="output":
                     check_source(version["code"],version["answer"])
-                if version["type"]=="patch":
+                if "_traceSource" in version:
                     check_source(version["_traceSource"],version.pop("_traceExpected"))
+                if "_bugSource" in version:
+                    check_source(version.pop("_bugSource"),version.pop("_bugExpected"))
             main,*alternates=versions
             main["variants"]=alternates
             return main
@@ -453,6 +682,7 @@ def rebuild_lesson(suites, original, seed):
     result=[]
     previous_suite=None
     previous_name=None
+    debug_ranks=(*range(9,91,3),96,99)
     for old in original:
         rank=old["rank"]
         allowed=next(allowed for end,allowed in STAGES if rank<=end)
@@ -463,6 +693,12 @@ def rebuild_lesson(suites, original, seed):
             names=[name for name in names if name!="exception"]
         ordered=names[(rank-1)%len(names):]+names[:(rank-1)%len(names)]
         ordered=sorted(ordered,key=lambda name:name==previous_name)
+        if rank in debug_ranks:
+            ordered=["debug_patch" if rank%2==0 else "debug_locate"]
+        if rank in (17,29,44,59,74,89):
+            ordered.insert(0,"fill")
+        if rank==97 and suites[0].lesson=="11.3":
+            ordered=["coverage",*(name for name in ordered if name!="coverage")]
         if rank==100:
             ordered.insert(0,"compare_batch")
         offsets=[4] if rank>94 else [(rank+i)%4 for i in range(4)]
@@ -480,4 +716,5 @@ def rebuild_lesson(suites, original, seed):
             raise RuntimeError(f"No hay tres tareas distintas para {old['id']}")
     counts=Counter(q["activity"] for q in result)
     assert len(result)==100 and len(counts)>=7, (suites[0].lesson,counts)
+    assert sum(q["type"] in ("debug","locate") for q in result)==30
     return result
