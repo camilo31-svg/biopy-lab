@@ -4,6 +4,7 @@ from decimal import Decimal
 from functools import lru_cache
 import io
 from pathlib import PurePath
+import re
 import reprlib
 import sys
 import warnings
@@ -16,6 +17,11 @@ formatter.maxother = 56
 formatter.maxlist = 6
 formatter.maxtuple = 6
 formatter.maxdict = 5
+TEMP_FOLDER = re.compile(r"""(?<=carpeta = )(['"])(?:.*?[\\/])?tmp[a-z0-9_]+\1""", re.IGNORECASE)
+
+
+def portable_trace(rows):
+    return [[line,scope,kind,TEMP_FOLDER.sub("'<carpeta temporal>'",text)] for line,scope,kind,text in rows]
 
 
 def safe_value(value, depth=0):
@@ -110,6 +116,9 @@ def add_diagnostics(bank):
         for lesson in chapter["lessons"]:
             for root in lesson["questions"]:
                 for question in (root,*root["variants"]):
+                    if question.get("trace"):
+                        question["trace"]=portable_trace(question["trace"])
+                        continue
                     kind=question["type"]
                     if kind not in {"output","fill","patch","order","debug","locate"}:
                         continue
@@ -119,7 +128,7 @@ def add_diagnostics(bank):
                         code=code.replace("___",question["answer"],1)
                     steps=inspect_trace(trace_source or code,0 if trace_source else question.get("editedLine",0))
                     if steps:
-                        question["trace"]=steps
+                        question["trace"]=portable_trace(steps)
                         if trace_source:
                             question["traceCode"]=trace_source
                     if question.get("referenceCode"):
@@ -128,4 +137,4 @@ def add_diagnostics(bank):
                             reference=reference.replace("___",question["answer"],1)
                         first=inspect_trace(reference,question.get("editedLine",0))
                         if first:
-                            question["referenceTrace"]=first
+                            question["referenceTrace"]=portable_trace(first)

@@ -1,5 +1,6 @@
 import base64
 import contextlib
+import gzip
 import io
 import json
 from pathlib import Path
@@ -61,6 +62,9 @@ def read_bank():
         except Exception as error:
             raise RuntimeError(f"Línea {line_number} del banco: {raw}") from error
     suites = read_suites()
+    extra = read_suites("casos_ampliacion.txt", per_lesson=1)
+    with gzip.open(ROOT / "depuracion_52.json.gz", "rt", encoding="utf-8") as snapshot:
+        debug = json.load(snapshot)
     ranks = json.loads((ROOT / "rangos_anteriores.json").read_text(encoding="utf-8"))
     for m, chapter in enumerate(modules, 1):
         assert len(chapter["lessons"]) == 3, chapter["title"]
@@ -68,7 +72,7 @@ def read_bank():
             key = f"{m}.{n}"
             original = [{"id": f"{key}.{suffix}", "rank": rank}
                         for rank, suffix in enumerate(ranks[key], 1)]
-            lesson["questions"] = rebuild_lesson(suites[key], original, m * 100 + n)
+            lesson["questions"] = rebuild_lesson(suites[key], original, m * 100 + n, extra[key][0], debug[key])
     add_diagnostics(modules)
     return modules
 

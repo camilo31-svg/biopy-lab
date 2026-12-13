@@ -1,10 +1,11 @@
 "use strict";
 
 const modules = JSON.parse(document.getElementById("course-data").textContent);
-const VERSION = "5.2";
-const PROFILE_VERSION = 7;
-const PROFILE_VERSIONS = [1,2,3,4,5,6,PROFILE_VERSION];
-const PRACTICE = 94;
+const VERSION = "5.3";
+const PROFILE_VERSION = 8;
+const PROFILE_52 = 7;
+const PROFILE_VERSIONS = [1,2,3,4,5,6,PROFILE_52,PROFILE_VERSION];
+const PRACTICE = 144;
 const EXAM = 6;
 const PER_LESSON = PRACTICE + EXAM;
 const levels = [
@@ -14,7 +15,8 @@ const levels = [
     {end:54, name:"Casos límite", detail:"Diagnostica resultados y excepciones en programas encadenados."},
     {end:64, name:"Laboratorio experto", detail:"Revisa y repara un caso nuevo con varias dependencias."},
     {end:94, name:"Auditoría de código", detail:"Compara implementaciones, verifica reparaciones y diseña pruebas de la operación estudiada."},
-    {end:100, name:"Dios extremo", detail:"Audita un caso nuevo en seis retos de código."},
+    {end:144, name:"Práctica ampliada", detail:"Alterna 30 retos de depuración y 20 de práctica general sobre esta lección."},
+    {end:150, name:"Dios extremo", detail:"Supera los seis retos finales de código a la primera."},
 ];
 const levelOf = rank => levels.find(level => rank <= level.end);
 const lessons = modules.flatMap((module, m) => module.lessons.map((lesson, n) =>
@@ -22,6 +24,7 @@ const lessons = modules.flatMap((module, m) => module.lessons.map((lesson, n) =>
 const lessonById = new Map(lessons.map(lesson => [lesson.id, lesson]));
 const questions = new Map(lessons.flatMap(lesson => lesson.questions.map(q =>
     [q.id, Object.assign(q, {lesson, phase:q.rank <= PRACTICE ? "practice" : "exam"})])));
+const previousDebugIds = new Map([...questions.values()].filter(q => q.previousDebugId).map(q => [q.previousDebugId,q.id]));
 const app = document.getElementById("app");
 const KEY = "biopylab.progress.v1";
 const DEFAULT_GOAL = 5;
@@ -104,8 +107,9 @@ function hydrate(source) {
     const state = {version:PROFILE_VERSION, goal:DEFAULT_GOAL, attempts:{}, tests:{}, days:{}, sessions:{}, report:null};
     if (!PROFILE_VERSIONS.includes(source?.version)) return state;
     if (validGoal(source.goal)) state.goal=source.goal;
-    for (const id of questions.keys()) {
-        const row = source.attempts?.[id];
+    for (const [previousId,row] of Object.entries(source.attempts || {})) {
+        const id=source.version === PROFILE_52 ? previousDebugIds.get(previousId) || previousId : previousId;
+        if (!questions.has(id)) continue;
         if (row && (count(row.right) || count(row.wrong))) {
             state.attempts[id] = {right:count(row.right), wrong:count(row.wrong), pending:row.pending === true && count(row.wrong) > 0};
         }
@@ -210,7 +214,8 @@ function practicesDone(lesson) {
 }
 
 function masteredCount() {
-    const index = lessons.findIndex(lesson => practicesDone(lesson) !== PRACTICE || profile.tests[lesson.id]?.best !== EXAM);
+    // Los exámenes aprobados antes de una ampliación siguen desbloqueando la ruta.
+    const index = lessons.findIndex(lesson => profile.tests[lesson.id]?.best !== EXAM);
     return index === -1 ? lessons.length : index;
 }
 
@@ -219,7 +224,7 @@ function canAccess(lesson) {
 }
 
 function currentLesson() {
-    return lessons[Math.min(masteredCount(), lessons.length - 1)];
+    return lessons[masteredCount()] || lessons.find(lesson => practicesDone(lesson) < PRACTICE) || lessons.at(-1);
 }
 
 function errors() {
@@ -339,8 +344,10 @@ function moduleCard(module, m, done) {
         const marker = `<span class="lesson-marker ${passed ? "done" : ready ? "ready" : ""}">${passed ? icon("check") : ready ? String(lesson.n + 1) : icon("lock")}</span>`;
         const title = `<span class="lesson-text">${escapeHtml(lesson.title)}</span>`;
         if (!canAccess(lesson)) return `<div class="lesson-locked">${marker}${title}<span class="lesson-meta">Bloqueada</span></div>`;
+        const remaining=PRACTICE-practicesDone(lesson);
+        const status=passed ? remaining ? `${remaining} por resolver` : "Dominada" : "Disponible";
         return `<a class="lesson-link" href="${lessonUrl(lesson)}" ${ready ? 'aria-current="step"' : ""}>${marker}${title}
-          <span class="lesson-meta">${passed ? "Dominada" : "Disponible"}</span>${icon("chevron")}</a>`;
+          <span class="lesson-meta">${status}</span>${icon("chevron")}</a>`;
     });
     const locked = `<p class="lock-note">Domina las 3 lecciones del módulo anterior para empezar este módulo.</p>`;
     return `<section class="module ${open ? "open" : ""} ${finished ? "completed" : ""} ${available ? "" : "closed"}">
@@ -357,17 +364,18 @@ function dashboard() {
     const goal = profile.goal;
     const pending = errors().length;
     const here = currentLesson();
+    const coursePassed = t.done === lessons.length;
     const tribute = document.getElementById("hero-template").innerHTML;
-    const startLabel = t.all ? "Continuar mi ruta" : "Empezar primera lección";
+    const startLabel = coursePassed ? "Practicar retos pendientes" : t.all ? "Continuar mi ruta" : "Empezar primera lección";
     return shell(`
         <section class="hero" aria-labelledby="course-title"><div class="hero-copy">
          <div class="eyebrow">${modules.length} módulos · ${questions.size} retos</div>
          <h1 id="course-title">Domina Python para <span>bioinformática.</span></h1>
          <p>Practica con secuencias, archivos y datos de laboratorio. Supera cada prueba de dominio para avanzar.</p>
-         ${t.done === lessons.length ? button("Ver mi progreso", "chart", "#progreso") : playControl(startLabel, {href:lessonUrl(here)})}
+         ${coursePassed && practicesDone(here)===PRACTICE ? button("Ver mi progreso", "chart", "#progreso") : playControl(startLabel, {href:lessonUrl(here)})}
         </div><div class="hero-art" aria-hidden="true">${tribute}<span class="base">A&nbsp; T</span><span class="base">C&nbsp; G</span><span class="base">G</span></div></section>
         <div class="dashboard">
-          <section aria-labelledby="route-title"><div class="section-heading"><div><h2 id="route-title">Ruta de aprendizaje</h2><p>${PER_LESSON} retos por lección. Acierta 6 de 6 en Dios extremo para avanzar.</p></div><span class="route-count">${lessons.length} lecciones</span></div>
+          <section aria-labelledby="route-title"><div class="section-heading"><div><h2 id="route-title">Ruta de aprendizaje</h2><p>${PER_LESSON} retos por lección. Completa ${PRACTICE} de práctica y acierta 6 de 6 en Dios extremo.</p></div><span class="route-count">${lessons.length} lecciones</span></div>
             <div class="route-list">${modules.map((m, i) => moduleCard(m, i, t.done)).join("")}</div>
           </section>
           <aside class="right-rail" aria-label="Resumen de aprendizaje">
@@ -422,7 +430,9 @@ function back(href, label) {
 function lessonPage(lesson) {
     const p = practicesDone(lesson);
     const test = profile.tests[lesson.id];
-    const done = !!test && test.best === EXAM && p === PRACTICE;
+    const done = test?.best === EXAM;
+    const examHint = done ? (p < PRACTICE ? "Prueba superada. Completa la práctica pendiente para repetirla." : "Lección dominada.") :
+        (p < PRACTICE ? "Se abre al resolver toda la práctica." : "Acierta 6 de 6 a la primera en el mismo intento.");
     const next = lessons[lessons.indexOf(lesson) + 1];
     const examLabel = profile.sessions["exam/" + lesson.id] ? "Reanudar prueba" : done ? "Repetir prueba" : "Iniciar prueba";
     const practiceLabel = profile.sessions["practice/" + lesson.id] ? "Reanudar práctica" : p === PRACTICE ? "Volver a practicar" : "Empezar práctica";
@@ -449,7 +459,7 @@ function lessonPage(lesson) {
         <section class="panel stage" aria-labelledby="exam-stage">
           <div class="stage-copy">
             <h2 id="exam-stage">Prueba · Dios extremo</h2>
-            <p>${done ? "Lección dominada." : "Acierta 6 de 6 a la primera en el mismo intento."} ${p < PRACTICE ? "Se abre al resolver toda la práctica." : ""}</p>
+            <p>${examHint}</p>
             ${test ? `<p class="caption">Mejor resultado: ${test.best}/${EXAM} · ${test.tries} ${either(test.tries, "intento", "intentos")}</p>` : ""}
           </div>
           ${playControl(examLabel, {action:"exam", lessonId:lesson.id, disabled:p < PRACTICE})}

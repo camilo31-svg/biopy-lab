@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from functools import cached_property
 from io import StringIO
-from itertools import combinations, permutations
+from itertools import combinations
 from pathlib import Path
 from random import Random
 import ast
@@ -21,8 +21,7 @@ ACTIVITIES = {
     "fingerprint": "Identifica la implementación", "audit": "Compara salidas",
     "coverage": "Diseña una prueba", "repair": "Repara el código",
     "exception": "Localiza la excepción", "identify": "Identifica la entrada",
-    "compare_batch": "Audita un lote", "debug_patch": "Corrige el error",
-    "debug_locate": "Localiza el fallo", "fill": "Completa el código",
+    "compare_batch": "Audita un lote", "fill": "Completa el código",
 }
 
 
@@ -86,9 +85,9 @@ def value(code):
         return "Error: "+type(error).__name__
 
 
-def read_suites():
+def read_suites(filename="casos.txt", per_lesson=5):
     lessons={}
-    for lineno,line in enumerate((ROOT/"casos.txt").read_text(encoding="utf-8").splitlines(),1):
+    for lineno,line in enumerate((ROOT/filename).read_text(encoding="utf-8").splitlines(),1):
         if not line or line.startswith("#"):
             continue
         try:
@@ -103,7 +102,7 @@ def read_suites():
             assert all(len(set(row))>=2 for row in results), results
             assert len(set(results))==4, results
         except Exception as error:
-            raise RuntimeError(f"casos.txt, línea {lineno}: {line[:100]}") from error
+            raise RuntimeError(f"{filename}, línea {lineno}: {line[:100]}") from error
         suite = Suite(lesson,title,context,fixtures,setup,bodies,results)
         if suite.primitives:
             assert not setup and all(body.startswith("return ") and "\n" not in body for body in bodies)
@@ -111,7 +110,7 @@ def read_suites():
                 for i, outcome in enumerate(outcomes):
                     check_source(suite.call(f,i),outcome)
         lessons.setdefault(lesson,[]).append(suite)
-    assert len(lessons)==33 and all(len(items)==5 for items in lessons.values())
+    assert len(lessons)==33 and all(len(items)==per_lesson for items in lessons.values()), filename
     return lessons
 
 
@@ -171,15 +170,18 @@ def output_question(suite, rng, prompt, source, calls, explanation):
         for j,(f,i) in enumerate(calls)
         for outcome in (*[row[i] for row in suite.observations],*suite.observations[f])
         if outcome != results[j] and not outcome.startswith("Error: ")
-        and outcome.count("\n") == results[j].count("\n")
     ))
     if len(calls)>1 and len(set(results))>1:
         shifted = "\n".join(results[1:]+results[:1])
         if shifted!=answer and shifted not in alternatives:
             alternatives.insert(0,shifted)
-    if not alternatives:
-        return None
-    pool = rng.sample(alternatives,min(3,len(alternatives)))
+    comparable=[option for option in alternatives if option.count("\n")==answer.count("\n")]
+    # La elección de distractores no cambia el recorrido que genera el banco original.
+    chooser=Random()
+    chooser.setstate(rng.getstate())
+    candidates=comparable or alternatives
+    pool=chooser.sample(candidates,min(3,len(candidates)))
+    assert pool, (suite.title, answer)
     return response(suite,prompt,source,answer,explanation,[answer,*pool],"output")
 
 
@@ -285,8 +287,7 @@ def fingerprint(suite,rng):
     notes={n: " · ".join(f"M{i+1} → {v}" for i,v in zip(run,observed))
            for n,observed in zip(NAMES,samples)}
     goal="\n".join(f"M{i+1}: {v}" for i,v in zip(run,samples[winner]))
-    operation="expresión" if suite.primitives else "función"
-    result=response(suite,f"¿Qué {operation} pudo generar esta bitácora?",source,NAMES[winner],
+    result=response(suite,"¿Qué función pudo generar esta bitácora?",source,NAMES[winner],
                     f"Los tres resultados coinciden con {NAMES[winner]}. {notes[NAMES[winner]]}.",NAMES,"choice",notes)
     result["goal"]=goal
     result["goalLabel"]="Bitácora observada"
@@ -427,99 +428,6 @@ def compare_batch(suite,rng):
     return mark(result,tuple(sorted(functions)),run) if result else None
 
 
-def differing_fragments(suite):
-    bodies=[(suite.expression(i),) if suite.primitives else tuple(body.splitlines())
-            for i,body in enumerate(suite.implementations)]
-    shortest=min(map(len,bodies))
-    start=0
-    end=0
-    while start+1<shortest and len({body[start] for body in bodies})==1:
-        start+=1
-    while start+end+1<shortest and len({body[-end-1] for body in bodies})==1:
-        end+=1
-    return start,["\n".join(body[start:len(body)-end]) for body in bodies]
-
-
-def bug_context(result,suite,buggy,correct,case):
-    before=suite.observations[buggy][case]
-    after=suite.observations[correct][case]
-    assert before!=after and not after.startswith("Error: ")
-    result.update(bugExample=f"M{case+1} con el código mostrado → {before}",
-                  bugExpected=f"M{case+1} con la corrección → {after}",
-                  _bugSource=executable(suite,buggy,case),_bugExpected=before,
-                  _traceSource=executable(suite,correct,case),_traceExpected=after)
-    return result
-
-
-def debug_patch(suite,rng,rank):
-    run=rng.sample(range(len(suite.fixtures)),2 if rank<=23 else (3 if rank<=64 else 4))
-    outcomes=[tuple(values[i] for i in run) for values in suite.observations]
-    pairs=[(bad,good) for bad,good in permutations(range(4),2)
-           if outcomes.count(outcomes[good])==1 and not any(v.startswith("Error: ") for v in outcomes[good])]
-    if not pairs:
-        return None
-    partial=[(bad,good) for bad,good in pairs if any(a==b for a,b in zip(outcomes[bad],outcomes[good]))]
-    buggy,correct=rng.choice(partial or pairs)
-    witness=next(i for i in run if suite.observations[buggy][i]!=suite.observations[correct][i])
-    start,options=differing_fragments(suite)
-    if len(set(options))!=4:
-        return None
-    source=executable(suite,buggy,run[0])+"\n\n"+data_rows(suite,run)
-    if suite.primitives:
-        line=len(suite.operands(run[0]))+1
-    else:
-        line=(len(suite.setup.splitlines())+2 if suite.setup else 0)+2+start
-    result=response(suite,"¿Qué cambio corrige el fragmento marcado y supera todas las pruebas?",
-                    source,options[correct],
-                    f"El fragmento original falla en M{witness+1}. Aplica el cambio a las mismas entradas y compara sus salidas. {suite.context}",
-                    [option for i,option in enumerate(options) if i!=buggy],"debug")
-    result.update(goal=case_log(run,outcomes[correct]),goalLabel="Resultados que debe producir",
-                  editedLine=line,optionNotes={
-                      options[i]:["pruebas",case_log(run,outcomes[i])]
-                      for i in range(4) if i not in (buggy,correct)
-                  },editedThrough=line+options[buggy].count("\n"))
-    return mark(bug_context(result,suite,buggy,correct,witness),(buggy,correct),run)
-
-
-def debug_locate(suite,rng,rank):
-    actual=rng.sample(range(4),3)
-    replacement=next(i for i in range(4) if i not in actual)
-    culprit=rng.randrange(3)
-    wanted=list(actual)
-    buggy=actual[culprit]
-    wanted[culprit]=replacement
-    valid=[i for i in range(len(suite.fixtures))
-           if int(suite.lesson.split(".")[0])>=4 or not any(suite.observations[f][i].startswith("Error: ") for f in wanted)]
-    count=1 if rank<=23 else (2 if rank<=64 else 3)
-    if len(valid)<count:
-        return None
-    run=rng.sample(valid,count)
-    failing=[i for i in run if suite.observations[buggy][i]!=suite.observations[replacement][i]
-             and not suite.observations[replacement][i].startswith("Error: ")]
-    if not failing:
-        return None
-    labels=["Bloque A","Bloque B","Bloque C"]
-    segments=[]
-    for label,f,name in zip(labels,actual,NAMES):
-        body=suite.expression(f) if suite.primitives else implementation(name,suite.implementations[f])
-        segments.append(f"# {label}\n{body}")
-    source="\n\n".join(filter(None,(suite.setup,*segments,data_rows(suite,run))))
-    expected="\n\n".join(f"{label}\n"+case_log(run,[suite.observations[f][i] for i in run])
-                         for label,f in zip(labels,wanted))
-    witness=failing[0]
-    notes={
-        label:f"{label} sí produce los resultados requeridos en las entradas mostradas."
-        for i,label in enumerate(labels) if i!=culprit
-    }
-    answer=labels[culprit]
-    result=response(suite,"¿Qué bloque contiene el fallo que explica la salida incorrecta?",
-                    source,answer,f"{answer} es el único que se desvía. {suite.context}",labels,"locate",notes)
-    if "Error: " in expected:
-        result["context"]+=" Comprueba cada bloque por separado. Una salida «Error: …» indica la excepción esperada."
-    result.update(goal=expected,goalLabel="Resultados esperados por bloque")
-    return mark(bug_context(result,suite,buggy,replacement,witness),(buggy,replacement),run)
-
-
 TOKEN_GROUPS=(
     "int float str bool type round", "% // / * ** + -", "< > <= >= == != and or",
     "strip lstrip rstrip lower upper casefold replace", "find index rfind count",
@@ -618,6 +526,9 @@ def fill(suite,rng):
 
 
 MAKERS={name:globals()[name] for name in ACTIVITIES}
+BASE_PRACTICE=94
+EXTRA_DEBUG=30
+EXTRA_PRACTICE=20
 STAGES=(
     (8, ("trace","trace","order","audit")),
     (23, ("trace","batch","identify","witness","agreement","order")),
@@ -629,6 +540,12 @@ STAGES=(
 )
 
 
+def question_signature(item):
+    if item["type"]=="order":
+        return "order",item["answer"]
+    return item["type"],item.get("goal",""),item["code"]
+
+
 def make_reto(suite, name, rng, seen, rank):
     versions=[]
     answers=set()
@@ -637,18 +554,12 @@ def make_reto(suite, name, rng, seen, rank):
     fixtures=set()
     for _ in range(160):
         if name=="repair":
-            item=repair(suite,rng,require_multiple=rank>94)
-        elif name in ("debug_patch","debug_locate"):
-            item=MAKERS[name](suite,rng,rank)
+            item=repair(suite,rng,require_multiple=rank>BASE_PRACTICE)
         else:
             item=MAKERS[name](suite,rng)
         if not item:
             continue
-        if item["type"]=="order":
-            # La elección compara dependencias, no el orden aleatorio de los botones.
-            signature=(item["type"],item["answer"])
-        else:
-            signature=(item["type"],item.get("goal",""),item["code"])
+        signature=question_signature(item)
         logical_answer=(item["answer"] if name!="order" else item["lines"][1])
         circuit=item.pop("_circuit")
         rows=item.pop("_fixtures")
@@ -667,22 +578,18 @@ def make_reto(suite, name, rng, seen, rank):
                     check_source(version["code"],version["answer"])
                 if "_traceSource" in version:
                     check_source(version["_traceSource"],version.pop("_traceExpected"))
-                if "_bugSource" in version:
-                    check_source(version.pop("_bugSource"),version.pop("_bugExpected"))
             main,*alternates=versions
             main["variants"]=alternates
             return main
     return None
 
 
-def rebuild_lesson(suites, original, seed):
-    """Conserva las posiciones de progreso y reserva un caso nuevo para el examen."""
+def original_lesson(suites, original, seed, seen):
+    """Reproduce los cien retos anteriores a la ampliación."""
     rng=Random(seed)
-    seen=set()
     result=[]
     previous_suite=None
     previous_name=None
-    debug_ranks=(*range(9,91,3),96,99)
     for old in original:
         rank=old["rank"]
         allowed=next(allowed for end,allowed in STAGES if rank<=end)
@@ -693,15 +600,11 @@ def rebuild_lesson(suites, original, seed):
             names=[name for name in names if name!="exception"]
         ordered=names[(rank-1)%len(names):]+names[:(rank-1)%len(names)]
         ordered=sorted(ordered,key=lambda name:name==previous_name)
-        if rank in debug_ranks:
-            ordered=["debug_patch" if rank%2==0 else "debug_locate"]
-        if rank in (17,29,44,59,74,89):
-            ordered.insert(0,"fill")
         if rank==97 and suites[0].lesson=="11.3":
             ordered=["coverage",*(name for name in ordered if name!="coverage")]
         if rank==100:
             ordered.insert(0,"compare_batch")
-        offsets=[4] if rank>94 else [(rank+i)%4 for i in range(4)]
+        offsets=[4] if rank>BASE_PRACTICE else [(rank+i)%4 for i in range(4)]
         offsets=sorted(offsets,key=lambda i:i==previous_suite)
         for name in ordered:
             for offset in offsets:
@@ -716,5 +619,59 @@ def rebuild_lesson(suites, original, seed):
             raise RuntimeError(f"No hay tres tareas distintas para {old['id']}")
     counts=Counter(q["activity"] for q in result)
     assert len(result)==100 and len(counts)>=7, (suites[0].lesson,counts)
-    assert sum(q["type"] in ("debug","locate") for q in result)==30
     return result
+
+
+def extra_lesson(suites, lesson, seed, seen, debug):
+    assert len(debug)==EXTRA_DEBUG and Counter(q["type"] for q in debug)=={"debug":15,"locate":15}
+    rng=Random(seed+10000)
+    result=[]
+    debug_count=0
+    normal_count=0
+    previous_suite=None
+    for index in range(EXTRA_DEBUG+EXTRA_PRACTICE):
+        rank=BASE_PRACTICE+index+1
+        if index%5 in (0,2,4):
+            original=debug[debug_count]
+            for version in (original,*original["variants"]):
+                signature=question_signature(version)
+                assert signature not in seen, (lesson,rank)
+                seen.add(signature)
+            result.append(dict(original,id=f"{lesson}.{101+debug_count}",rank=rank,
+                               previousDebugId=original["id"]))
+            debug_count+=1
+            continue
+        activities=("fill","audit","fingerprint","witness","compare_batch","order","coverage","batch","identify","agreement")
+        start=normal_count%len(activities)
+        names=[*activities[start:],*activities[:start]]
+        offsets=list(range(len(suites)))
+        rng.shuffle(offsets)
+        if index%3==0:
+            offsets.remove(len(suites)-1)
+            offsets.insert(0,len(suites)-1)
+        offsets.sort(key=lambda i:i==previous_suite)
+        for name in names:
+            for offset in offsets:
+                item=make_reto(suites[offset],name,rng,seen,rank)
+                if item:
+                    break
+            if item:
+                result.append(dict(item,id=f"{lesson}.{101+EXTRA_DEBUG+normal_count}",rank=rank))
+                normal_count+=1
+                previous_suite=offset
+                break
+        else:
+            raise RuntimeError(f"No hay tres variantes para el reto ampliado {lesson}.{rank}")
+    assert debug_count==EXTRA_DEBUG and normal_count==EXTRA_PRACTICE
+    return result
+
+
+def rebuild_lesson(suites, original, seed, extra, debug):
+    seen=set()
+    baseline=original_lesson(suites,original,seed,seen)
+    practice=baseline[:BASE_PRACTICE]
+    exam=baseline[BASE_PRACTICE:]
+    extra_questions=extra_lesson([*suites[:-1],extra],suites[0].lesson,seed,seen,debug)
+    for q in exam:
+        q["rank"]+=len(extra_questions)
+    return [*practice,*extra_questions,*exam]
